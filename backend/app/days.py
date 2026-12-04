@@ -25,17 +25,21 @@ def summarize(db: Session, day: date) -> dict:
     done = (*in_day, Sale.status == "completed")
     count, total, tax = db.execute(select(func.count(Sale.id), func.coalesce(func.sum(Sale.total_fils), 0),
                                           func.coalesce(func.sum(Sale.tax_fils), 0)).where(*done)).one()
-    voids = db.scalar(select(func.count(Sale.id)).where(*in_day, Sale.status == "void"))
+    voids, void_total = db.execute(select(func.count(Sale.id), func.coalesce(func.sum(Sale.total_fils), 0))
+                                   .where(*in_day, Sale.status == "void")).one()
+    discount = db.scalar(select(func.coalesce(func.sum(Sale.discount_fils), 0)).where(*done))
     cost = db.scalar(select(func.coalesce(func.sum(SaleLine.cost_fils), 0)).join(Sale).where(*done))
     by = {"cash": 0, "card": 0, "credit": 0}
     for m, amt in db.execute(select(Sale.payment_method, func.sum(Sale.total_fils)).where(*done)
                              .group_by(Sale.payment_method)):
         by[m] = amt
-    purchases = db.scalar(select(func.coalesce(func.sum(PurchaseInvoice.total_fils), 0))
-                          .where(PurchaseInvoice.created_at >= start, PurchaseInvoice.created_at <= end))
+    purchase_count, purchases = db.execute(
+        select(func.count(PurchaseInvoice.id), func.coalesce(func.sum(PurchaseInvoice.total_fils), 0))
+        .where(PurchaseInvoice.created_at >= start, PurchaseInvoice.created_at <= end)).one()
     return {"business_date": day, "sales_count": count, "void_count": voids, "total_fils": total,
             "cash_fils": by["cash"], "card_fils": by["card"], "credit_fils": by["credit"], "tax_fils": tax,
-            "gross_profit_fils": total - tax - cost, "purchases_fils": purchases}
+            "gross_profit_fils": total - tax - cost, "purchases_fils": purchases,
+            "purchase_count": purchase_count, "discount_fils": discount, "void_fils": void_total}
 
 
 def unclosed_days(db: Session, before: date) -> list[date]:

@@ -28,6 +28,7 @@ def closing_out(c: DayClosing) -> dict:
         "sales_count": c.sales_count, "void_count": c.void_count, "total_fils": c.total_fils,
         "cash_fils": c.cash_fils, "card_fils": c.card_fils, "credit_fils": c.credit_fils, "tax_fils": c.tax_fils,
         "gross_profit_fils": c.gross_profit_fils, "purchases_fils": c.purchases_fils,
+        "purchase_count": c.purchase_count, "discount_fils": c.discount_fils, "void_fils": c.void_fils,
         "opening_cash_fils": c.opening_cash_fils, "expected_cash_fils": expected,
         "counted_cash_fils": c.counted_cash_fils,
         "cash_difference_fils": None if c.counted_cash_fils is None else c.counted_cash_fils - expected,

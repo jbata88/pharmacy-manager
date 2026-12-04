@@ -11,7 +11,8 @@ def test_close_day_summary_and_cash_difference(client, admin, setup):
         {"product_id": setup["product"]["id"], "unit_id": setup["units"]["box"], "qty": 1}]})
     preview = client.get("/api/days/summary", headers=admin).json()
     assert (preview["cash_fils"], preview["card_fils"], preview["sales_count"]) == (1000, 1400, 2)
-    assert preview["purchases_fils"] == 2700
+    assert (preview["purchases_fils"], preview["purchase_count"]) == (2700, 1)
+    assert preview["discount_fils"] == 0 and preview["void_fils"] == 0
 
     r = client.post("/api/days/close", headers=admin, json={"opening_cash_fils": 20000, "counted_cash_fils": 20900})
     assert r.status_code == 200, r.text

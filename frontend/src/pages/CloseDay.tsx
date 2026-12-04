@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, fmtTime, jod, toFils } from '../api'
 import { useAuth } from '../auth'
 
-type Summary = { business_date: string; sales_count: number; void_count: number; total_fils: number; cash_fils: number; card_fils: number; credit_fils: number; tax_fils: number; gross_profit_fils: number; purchases_fils: number }
+type Summary = { business_date: string; sales_count: number; void_count: number; total_fils: number; cash_fils: number; card_fils: number; credit_fils: number; tax_fils: number; gross_profit_fils: number; purchases_fils: number; purchase_count: number; discount_fils: number; void_fils: number }
 type Closing = Summary & { id: number; status: string; closed_by: string; closed_at: string; opening_cash_fils: number; expected_cash_fils: number; counted_cash_fils: number | null; cash_difference_fils: number | null; notes: string; reopened_at: string | null }
 type Status = { today: string; today_closed: boolean; unclosed_days: string[] }
 
@@ -59,10 +59,11 @@ export default function CloseDay() {
             <div className="tile"><span>Cash (JOD)</span><b>{jod(sum.cash_fils)}</b></div>
             <div className="tile"><span>Credit card (JOD)</span><b>{jod(sum.card_fils)}</b></div>
             <div className="tile"><span>On account (JOD)</span><b>{jod(sum.credit_fils)}</b></div>
-            <div className="tile"><span>Voided sales</span><b>{sum.void_count}</b></div>
+            <div className="tile"><span>Discounts given (JOD)</span><b>{jod(sum.discount_fils)}</b></div>
+            <div className="tile"><span>Voided sales ({sum.void_count}) (JOD)</span><b>{jod(sum.void_fils)}</b></div>
             <div className="tile"><span>Tax included (JOD)</span><b>{jod(sum.tax_fils)}</b></div>
             <div className="tile"><span>Gross profit (JOD)</span><b>{jod(sum.gross_profit_fils)}</b></div>
-            <div className="tile"><span>Purchases entered (JOD)</span><b>{jod(sum.purchases_fils)}</b></div>
+            <div className="tile"><span>Purchases ({sum.purchase_count} invoices) (JOD)</span><b>{jod(sum.purchases_fils)}</b></div>
           </div>
           {!closed && <>
             <h3>Cash drawer</h3>
