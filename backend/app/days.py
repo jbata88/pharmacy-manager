@@ -1,0 +1,47 @@
+"""Business-day helpers: summaries and the closed-day lock."""
+from datetime import date, datetime, time
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .models import DayClosing, PurchaseInvoice, Sale, SaleLine
+
+
+def is_closed(db: Session, day: date) -> bool:
+    return db.scalar(select(DayClosing.id).where(DayClosing.business_date == day,
+                                                 DayClosing.status == "closed")) is not None
+
+
+def require_open(db: Session, day: date | None = None) -> None:
+    day = day or date.today()
+    if is_closed(db, day):
+        raise HTTPException(423, f"The day {day} is closed. An admin can reopen it from Close day.")
+
+
+def summarize(db: Session, day: date) -> dict:
+    start, end = datetime.combine(day, time.min), datetime.combine(day, time.max)
+    in_day = (Sale.created_at >= start, Sale.created_at <= end)
+    done = (*in_day, Sale.status == "completed")
+    count, total, tax = db.execute(select(func.count(Sale.id), func.coalesce(func.sum(Sale.total_fils), 0),
+                                          func.coalesce(func.sum(Sale.tax_fils), 0)).where(*done)).one()
+    voids = db.scalar(select(func.count(Sale.id)).where(*in_day, Sale.status == "void"))
+    cost = db.scalar(select(func.coalesce(func.sum(SaleLine.cost_fils), 0)).join(Sale).where(*done))
+    by = {"cash": 0, "card": 0, "credit": 0}
+    for m, amt in db.execute(select(Sale.payment_method, func.sum(Sale.total_fils)).where(*done)
+                             .group_by(Sale.payment_method)):
+        by[m] = amt
+    purchases = db.scalar(select(func.coalesce(func.sum(PurchaseInvoice.total_fils), 0))
+                          .where(PurchaseInvoice.created_at >= start, PurchaseInvoice.created_at <= end))
+    return {"business_date": day, "sales_count": count, "void_count": voids, "total_fils": total,
+            "cash_fils": by["cash"], "card_fils": by["card"], "credit_fils": by["credit"], "tax_fils": tax,
+            "gross_profit_fils": total - tax - cost, "purchases_fils": purchases}
+
+
+def unclosed_days(db: Session, before: date) -> list[date]:
+    """Past days that had sales but were never closed (newest first, max 30)."""
+    sale_days = db.scalars(select(func.date(Sale.created_at)).where(Sale.created_at < datetime.combine(before, time.min))
+                           .group_by(func.date(Sale.created_at)).order_by(func.date(Sale.created_at).desc()).limit(60)).all()
+    closed = set(db.scalars(select(DayClosing.business_date).where(DayClosing.status == "closed")).all())
+    out = [date.fromisoformat(str(d)) for d in sale_days]
+    return [d for d in out if d not in closed][:30]

@@ -34,7 +34,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(10))  # "admin" | "user"
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class UserSession(Base):
@@ -69,7 +69,7 @@ class Product(Base):
     prescription_only: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     legacy_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     units: Mapped[list["ProductUnit"]] = relationship(
         back_populates="product", cascade="all, delete-orphan", order_by="ProductUnit.factor"
@@ -110,7 +110,7 @@ class Batch(Base):
     cost_per_base_fils: Mapped[int] = mapped_column(Integer, default=0)
     qty_on_hand: Mapped[int] = mapped_column(Integer, default=0)
     supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"), nullable=True)
-    received_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     product: Mapped[Product] = relationship(back_populates="batches")
 
 
@@ -124,7 +124,7 @@ class StockMovement(Base):
     ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     note: Mapped[str] = mapped_column(String(200), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     batch: Mapped[Batch] = relationship()
 
 
@@ -137,7 +137,7 @@ class PurchaseInvoice(Base):
     total_fils: Mapped[int] = mapped_column(Integer, default=0)
     notes: Mapped[str] = mapped_column(Text, default="")
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     supplier: Mapped[Supplier] = relationship()
     lines: Mapped[list["PurchaseLine"]] = relationship(back_populates="invoice", cascade="all, delete-orphan")
 
@@ -169,7 +169,7 @@ class Sale(Base):
     tax_fils: Mapped[int] = mapped_column(Integer, default=0)
     payment_method: Mapped[str] = mapped_column(String(20), default="cash")
     status: Mapped[str] = mapped_column(String(10), default="completed")  # completed | void
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     user: Mapped[User] = relationship()
     lines: Mapped[list["SaleLine"]] = relationship(back_populates="sale", cascade="all, delete-orphan")
 
@@ -202,4 +202,31 @@ class AuditLog(Base):
     entity: Mapped[str] = mapped_column(String(50), default="")
     entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class DayClosing(Base):
+    """End-of-day record. While a day has status "closed", no sales, purchases,
+    voids or stock entries can be made for that date."""
+
+    __tablename__ = "day_closings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_date: Mapped[date] = mapped_column(Date, unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(10), default="closed")  # closed | reopened
+    closed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    closed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    sales_count: Mapped[int] = mapped_column(Integer, default=0)
+    void_count: Mapped[int] = mapped_column(Integer, default=0)
+    total_fils: Mapped[int] = mapped_column(Integer, default=0)
+    cash_fils: Mapped[int] = mapped_column(Integer, default=0)
+    card_fils: Mapped[int] = mapped_column(Integer, default=0)
+    credit_fils: Mapped[int] = mapped_column(Integer, default=0)
+    tax_fils: Mapped[int] = mapped_column(Integer, default=0)
+    gross_profit_fils: Mapped[int] = mapped_column(Integer, default=0)
+    purchases_fils: Mapped[int] = mapped_column(Integer, default=0)
+    opening_cash_fils: Mapped[int] = mapped_column(Integer, default=0)
+    counted_cash_fils: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    reopened_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reopened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closer: Mapped[User] = relationship(foreign_keys=[closed_by])

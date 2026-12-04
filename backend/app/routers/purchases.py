@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..days import require_open
 from ..db import get_db
 from ..models import Batch, Product, ProductUnit, PurchaseInvoice, PurchaseLine, Supplier, User
 from ..schemas import PurchaseIn, PurchaseLineOut, PurchaseOut
@@ -30,6 +31,7 @@ def purchase_out(inv: PurchaseInvoice, warnings: list[str] | None = None) -> Pur
 def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not db.get(Supplier, body.supplier_id):
         raise HTTPException(404, "Supplier not found")
+    require_open(db)
     today = date.today()
     inv = PurchaseInvoice(supplier_id=body.supplier_id, invoice_no=body.invoice_no.strip(),
                           invoice_date=body.invoice_date, notes=body.notes, user_id=user.id)

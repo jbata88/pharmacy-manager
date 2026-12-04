@@ -8,15 +8,19 @@ type Summary = { sales_count: number; total_fils: number; tax_fils: number; gros
 export default function Dashboard() {
   const [s, setS] = useState<Summary | null>(null)
   const [exp, setExp] = useState<Batch[]>([]); const [low, setLow] = useState<Low[]>([])
+  const [days, setDays] = useState<{ today_closed: boolean; unclosed_days: string[] } | null>(null)
   useEffect(() => {
     api<Summary>('/sales/summary/today').then(setS)
     api<Batch[]>('/stock/expiring?days=90').then(setExp)
     api<Low[]>('/stock/low').then(setLow)
+    api<{ today_closed: boolean; unclosed_days: string[] }>('/days/status').then(setDays)
   }, [])
   const expired = exp.filter(b => (b.days_to_expiry ?? 0) < 0)
   return (
     <div>
       <h2>Today</h2>
+      {days?.today_closed && <div className="ok">Today is closed. An admin can reopen it from <Link to="/close-day">Close day</Link>.</div>}
+      {days && days.unclosed_days.length > 0 && <div className="error">Not closed yet: {days.unclosed_days.join(', ')}. <Link to="/close-day">Close day</Link></div>}
       <div className="tiles">
         <div className="tile"><span>Sales</span><b>{s?.sales_count ?? '…'}</b></div>
         <div className="tile"><span>Takings (JOD)</span><b>{s ? jod(s.total_fils) : '…'}</b></div>

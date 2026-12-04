@@ -14,7 +14,8 @@ export default function SalePage() {
   const [alts, setAlts] = useState<Product[]>([])
   const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { input.current?.focus() }, [])
+  const [dayClosed, setDayClosed] = useState(false)
+  useEffect(() => { input.current?.focus(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
   useEffect(() => {
     if (q.trim().length < 2) { setResults([]); return }
     const t = setTimeout(() => api<Product[]>(`/products?q=${encodeURIComponent(q.trim())}&limit=20`).then(r => { setResults(r); setSel(0) }), 150)
@@ -71,7 +72,7 @@ export default function SalePage() {
   }
 
   useEffect(() => {
-    const h = (e: globalThis.KeyboardEvent) => { if (e.key === 'F9' && lines.length) { e.preventDefault(); complete() } }
+    const h = (e: globalThis.KeyboardEvent) => { if (e.key === 'F9' && lines.length && !dayClosed) { e.preventDefault(); complete() } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   })
 
@@ -87,6 +88,7 @@ export default function SalePage() {
             <span className="right">{p.sellable_qty} {p.base_unit_name} · {p.units.map(u => `${u.name} ${jod(u.sell_price_fils)}`).join(' · ')}</span>
           </li>)}</ul>}
       </div>
+      {dayClosed && <div className="error">Today is closed, so no sales can be entered. An admin can reopen it from Close day.</div>}
       {err && <div className="error">{err}</div>}
       {alts.length > 0 && <div className="card">Same active ingredient, in stock: {alts.map(a =>
         <button key={a.id} className="chip" onClick={() => add(a)}>{a.name} ({a.sellable_qty})</button>)}</div>}
@@ -115,7 +117,7 @@ export default function SalePage() {
               onClick={() => setPayment(k)}>{label}</button>)}</div>
         </div>
         <div className="total">Total <b>{jod(total)}</b> JOD</div>
-        <button className="primary big" disabled={!lines.length} onClick={complete}>Complete sale <kbd>F9</kbd></button>
+        <button className="primary big" disabled={!lines.length || dayClosed} onClick={complete}>Complete sale <kbd>F9</kbd></button>
       </div>
       <p className="muted small">Stock is taken from the batch that expires first. Expired batches are never sold.</p>
     </div>

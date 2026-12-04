@@ -62,3 +62,4 @@ h2 button { font-size: 14px; font-weight: normal; }
 .paygroup button:first-child { border-radius: 6px 0 0 6px; } .paygroup button:last-child { border-radius: 0 6px 6px 0; }
 .paygroup button + button { border-left: none; }
 .paygroup button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bad-text { color: var(--bad); }

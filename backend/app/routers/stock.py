@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import config
+from ..days import require_open
 from ..db import get_db
 from ..models import Batch, Product, StockMovement, User
 from ..schemas import BatchOut, MovementOut, OpeningStockIn
@@ -71,6 +72,7 @@ def opening_stock(body: OpeningStockIn, admin: User = Depends(admin_user), db: S
     """Add opening stock for a batch (used when starting out or after migration)."""
     if not db.get(Product, body.product_id):
         raise HTTPException(404, "Product not found")
+    require_open(db)
     b = db.scalar(select(Batch).where(Batch.product_id == body.product_id, Batch.batch_no == body.batch_no,
                                       Batch.expiry_date.is_(None) if body.expiry_date is None
                                       else Batch.expiry_date == body.expiry_date))

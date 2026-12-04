@@ -12,7 +12,8 @@ Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migr
 - **Sales (POS)**: scan or search, choose box or strip, discounts, cash/card/on account. Stock is always taken from the batch that expires first, and expired stock is never sold. Out-of-stock items suggest alternatives with the same scientific name. Only an admin can change a price at the till. `F2` opens a new sale, `F9` completes it.
 - **Stock & expiry**: expired and soon-to-expire batches (30 to 365 days), all batches with cost value, and a reorder list. Admins can enter opening stock.
 - **Sales history** by day with batch detail; admins can void a sale, which returns stock to the same batches.
-- **Audit log** of price changes, user changes, opening stock and voids.
+- **Close day**: end-of-day totals (cash, credit card, on account, tax, profit, voids, purchases), opening and counted cash with the over/short difference. Once a day is closed, no sales, purchases, voids or stock entries can be made for it; only an admin can reopen it. Past days with sales that were never closed are flagged on the dashboard. Any user can close a day.
+- **Audit log** of price changes, user changes, opening stock, voids, and closing/reopening days.
 - **Daily backup** of the database at start-up (last 30 days kept), plus `POST /api/backup` on demand.
 
 ## Run on Windows

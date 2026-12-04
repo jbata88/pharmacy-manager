@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..days import require_open
 from ..db import get_db
 from ..models import Product, ProductUnit, Sale, SaleLine, User
 from ..schemas import SaleIn, SaleLineOut, SaleOut
@@ -26,6 +27,7 @@ def sale_out(s: Sale) -> SaleOut:
 
 @router.post("", response_model=SaleOut)
 def create_sale(body: SaleIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_open(db)
     sale = Sale(user_id=user.id, payment_method=body.payment_method, customer_name=body.customer_name.strip())
     db.add(sale)
     db.flush()
@@ -108,6 +110,8 @@ def void_sale(sale_id: int, admin: User = Depends(admin_user), db: Session = Dep
         raise HTTPException(404, "Sale not found")
     if s.status == "void":
         raise HTTPException(400, "Sale is already void")
+    require_open(db, s.created_at.date())
+    require_open(db)
     for l in s.lines:
         move(db, l.batch, l.base_qty, "sale_void", ref_type="sale", ref_id=s.id, user_id=admin.id)
     s.status = "void"
