@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { api, ApiError, jod, toFils, type Product, type Sale } from '../api'
+import { api, ApiError, jod, PAYMENT_LABELS, toFils, type Product, type Sale } from '../api'
 import { useAuth } from '../auth'
 
 type Line = { product: Product; unitId: number; qty: number; discount: string; price: string }
@@ -90,7 +90,7 @@ export default function SalePage() {
       {err && <div className="error">{err}</div>}
       {alts.length > 0 && <div className="card">Same active ingredient, in stock: {alts.map(a =>
         <button key={a.id} className="chip" onClick={() => add(a)}>{a.name} ({a.sellable_qty})</button>)}</div>}
-      {done && <div className="ok">Sale #{done.id} saved: {jod(done.total_fils)} JOD ({done.payment_method}).</div>}
+      {done && <div className="ok">Sale #{done.id} saved: {jod(done.total_fils)} JOD ({PAYMENT_LABELS[done.payment_method]}).</div>}
       <table className="cart">
         <thead><tr><th>Product</th><th>Unit</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Total</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
@@ -108,8 +108,12 @@ export default function SalePage() {
       </table>
       <div className="checkout">
         <label>Customer (optional)<input value={customer} onChange={e => setCustomer(e.target.value)} /></label>
-        <label>Payment<select value={payment} onChange={e => setPayment(e.target.value)}>
-          <option value="cash">Cash</option><option value="card">Card</option><option value="credit">On account</option></select></label>
+        <div className="paygroup" role="radiogroup" aria-label="Payment">
+          <span className="muted small">Payment</span>
+          <div>{Object.entries(PAYMENT_LABELS).map(([k, label]) =>
+            <button key={k} type="button" role="radio" aria-checked={payment === k} className={payment === k ? 'active' : ''}
+              onClick={() => setPayment(k)}>{label}</button>)}</div>
+        </div>
         <div className="total">Total <b>{jod(total)}</b> JOD</div>
         <button className="primary big" disabled={!lines.length} onClick={complete}>Complete sale <kbd>F9</kbd></button>
       </div>

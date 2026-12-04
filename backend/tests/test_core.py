@@ -136,3 +136,14 @@ def test_backup_copies_database(client, admin, setup, tmp_path):
     from app.backup import backup_now
     dest = backup_now(tmp_path)
     assert dest and dest.stat().st_size > 0
+
+
+def test_daily_summary_splits_cash_and_card(client, admin, setup):
+    buy(client, admin, setup, "A1", date.today() + timedelta(days=400), qty=3)
+    client.post("/api/sales", headers=admin, json={"payment_method": "cash", "lines": [
+        {"product_id": setup["product"]["id"], "unit_id": setup["units"]["strip"], "qty": 1}]})
+    client.post("/api/sales", headers=admin, json={"payment_method": "card", "lines": [
+        {"product_id": setup["product"]["id"], "unit_id": setup["units"]["box"], "qty": 1}]})
+    s = client.get("/api/sales/summary/today", headers=admin).json()
+    assert s["by_payment_fils"] == {"cash": 500, "card": 1400, "credit": 0}
+    assert s["total_fils"] == 1900

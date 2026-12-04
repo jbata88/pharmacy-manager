@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, jod, type Batch } from '../api'
 
 type Low = { product_id: number; name: string; reorder_level: number; base_unit_name: string; qty_on_hand: number }
-type Summary = { sales_count: number; total_fils: number; tax_fils: number; gross_profit_fils: number }
+type Summary = { sales_count: number; total_fils: number; tax_fils: number; gross_profit_fils: number; by_payment_fils: Record<string, number> }
 
 export default function Dashboard() {
   const [s, setS] = useState<Summary | null>(null)
@@ -20,6 +20,8 @@ export default function Dashboard() {
       <div className="tiles">
         <div className="tile"><span>Sales</span><b>{s?.sales_count ?? '…'}</b></div>
         <div className="tile"><span>Takings (JOD)</span><b>{s ? jod(s.total_fils) : '…'}</b></div>
+        <div className="tile"><span>Cash (JOD)</span><b>{s ? jod(s.by_payment_fils.cash) : '…'}</b></div>
+        <div className="tile"><span>Credit card (JOD)</span><b>{s ? jod(s.by_payment_fils.card) : '…'}</b></div>
         <div className="tile"><span>Gross profit (JOD)</span><b>{s ? jod(s.gross_profit_fils) : '…'}</b></div>
         <div className={`tile ${expired.length ? 'bad' : ''}`}><span>Expired batches in stock</span><b>{expired.length}</b></div>
         <div className="tile warn"><span>Expiring in 90 days</span><b>{exp.length - expired.length}</b></div>

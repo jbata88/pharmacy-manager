@@ -40,3 +40,5 @@ export const jod = (fils: number) => (fils / 1000).toFixed(3)
 export const toFils = (s: string) => Math.round(parseFloat(s || '0') * 1000)
 export const fmtDate = (s: string | null) => s ?? '—'
 export const fmtTime = (s: string) => new Date(s.replace(' ', 'T')).toLocaleString()
+
+export const PAYMENT_LABELS: Record<string, string> = { cash: 'Cash', card: 'Credit card', credit: 'On account' }

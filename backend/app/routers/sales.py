@@ -83,7 +83,13 @@ def today_summary(_: User = Depends(current_user), db: Session = Depends(get_db)
         .where(Sale.created_at >= start, Sale.status == "completed")).one()
     cost = db.scalar(select(func.coalesce(func.sum(SaleLine.cost_fils), 0)).join(Sale)
                      .where(Sale.created_at >= start, Sale.status == "completed"))
-    return {"sales_count": count, "total_fils": total, "tax_fils": tax, "gross_profit_fils": total - tax - cost}
+    by_payment = {m: 0 for m in ("cash", "card", "credit")}
+    for method, amount in db.execute(select(Sale.payment_method, func.sum(Sale.total_fils))
+                                     .where(Sale.created_at >= start, Sale.status == "completed")
+                                     .group_by(Sale.payment_method)):
+        by_payment[method] = amount
+    return {"sales_count": count, "total_fils": total, "tax_fils": tax, "gross_profit_fils": total - tax - cost,
+            "by_payment_fils": by_payment}
 
 
 @router.get("/{sale_id}", response_model=SaleOut)

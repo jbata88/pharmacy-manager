@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { api, fmtTime, jod, type Sale } from '../api'
+import { api, fmtTime, jod, PAYMENT_LABELS, type Sale } from '../api'
 import { useAuth } from '../auth'
 
 export default function SalesHistory() {
@@ -17,12 +17,16 @@ export default function SalesHistory() {
     <div>
       <h2>Sales history</h2>
       <div className="row"><label>Day<input type="date" value={day} onChange={e => setDay(e.target.value)} /></label>
-        <span>{done.length} sales · {jod(done.reduce((s, x) => s + x.total_fils, 0))} JOD · tax {jod(done.reduce((s, x) => s + x.tax_fils, 0))} JOD</span></div>
+        <span>{done.length} sales · {jod(done.reduce((s, x) => s + x.total_fils, 0))} JOD · tax {jod(done.reduce((s, x) => s + x.tax_fils, 0))} JOD</span>
+        {Object.entries(PAYMENT_LABELS).map(([k, label]) => {
+          const t = done.filter(x => x.payment_method === k).reduce((s, x) => s + x.total_fils, 0)
+          return t ? <span key={k} className="tag">{label}: {jod(t)} JOD</span> : null
+        })}</div>
       {err && <div className="error">{err}</div>}
       <table><thead><tr><th>#</th><th>Time</th><th>By</th><th>Payment</th><th>Customer</th><th className="num">Total (JOD)</th><th>Status</th><th /></tr></thead>
         <tbody>{list.map(s => <Fragment key={s.id}>
           <tr className={`clickable ${s.status === 'void' ? 'muted' : ''}`} onClick={() => setOpen(open === s.id ? null : s.id)}>
-            <td>{s.id}</td><td>{fmtTime(s.created_at)}</td><td>{s.user_name}</td><td>{s.payment_method}</td><td>{s.customer_name}</td>
+            <td>{s.id}</td><td>{fmtTime(s.created_at)}</td><td>{s.user_name}</td><td>{PAYMENT_LABELS[s.payment_method] ?? s.payment_method}</td><td>{s.customer_name}</td>
             <td className="num">{jod(s.total_fils)}</td><td>{s.status}</td>
             <td>{user?.role === 'admin' && s.status === 'completed' && <button className="link" onClick={e => { e.stopPropagation(); voidSale(s.id) }}>void</button>}</td></tr>
           {open === s.id && <tr><td colSpan={8}><table className="inner"><tbody>{s.lines.map(l =>
