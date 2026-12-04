@@ -1,0 +1,45 @@
+# Pharmacy Manager
+
+Offline pharmacy management for a single Windows laptop: sales, purchases, stock by batch and expiry date, and user logins. All data lives in one local SQLite file; no internet connection is needed.
+
+Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migration and recommendations follow in later phases. See the design proposal for the full plan.
+
+## What works now
+
+- **Sign-in** with two roles. *Admin*: everything, including product prices, users, opening stock and voiding sales. *User*: sales, purchases, stock views, suppliers. First sign-in is `admin` / `admin`, and the app forces a new password.
+- **Products** with trade and scientific name, several barcodes, and pack sizes (for example strip = 1, box = 3) each with its own tax-inclusive shelf price and tax rate.
+- **Purchases**: supplier invoices with batch number, expiry date, quantity, free bonus quantity and cost. Bonus goods lower the recorded cost. Expired goods are refused; goods expiring within 180 days get a warning. The shelf price can be updated from the invoice.
+- **Sales (POS)**: scan or search, choose box or strip, discounts, cash/card/on account. Stock is always taken from the batch that expires first, and expired stock is never sold. Out-of-stock items suggest alternatives with the same scientific name. Only an admin can change a price at the till. `F2` opens a new sale, `F9` completes it.
+- **Stock & expiry**: expired and soon-to-expire batches (30 to 365 days), all batches with cost value, and a reorder list. Admins can enter opening stock.
+- **Sales history** by day with batch detail; admins can void a sale, which returns stock to the same batches.
+- **Audit log** of price changes, user changes, opening stock and voids.
+- **Daily backup** of the database at start-up (last 30 days kept), plus `POST /api/backup` on demand.
+
+## Run on Windows
+
+1. Install Python 3.11 or newer from python.org and tick **Add python.exe to PATH**.
+2. Copy this folder to the laptop and double-click `run.bat`. The first start installs what it needs; later starts take a few seconds.
+3. The app opens in your browser at http://127.0.0.1:8000. Keep the black window open while you work.
+
+Data is stored in `%LOCALAPPDATA%\PharmacyManager\pharmacy.db`, with backups in the `backups` folder next to it. Copy that folder to a USB drive or cloud folder regularly. A proper Windows installer with its own app window comes in a later phase.
+
+## Design notes
+
+- Money is stored as whole fils (1 JOD = 1000 fils). Shelf prices include tax; the tax part of each sale line is worked out from the product's rate.
+- Stock is stored in each product's smallest unit. It never changes without a row in `stock_movements`; `batches.qty_on_hand` is a running total kept in the same transaction.
+- `products.legacy_id` is reserved for the Falcon migration.
+
+## Development
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
+cd backend && ../.venv/bin/pytest            # backend tests
+../.venv/bin/uvicorn app.main:app --reload   # API on :8000
+
+cd frontend && npm install && npm run dev    # UI on :5173, proxies /api to :8000
+npm run build                                # writes the UI into backend/app/static
+```
+
+The built UI in `backend/app/static` is committed so the laptop only needs Python.
+
+Settings (environment variables): `PHARMACY_DATA_DIR`, `PHARMACY_DB_URL`, `PHARMACY_BACKUP_DIR`, `PHARMACY_SESSION_HOURS` (default 12), `PHARMACY_NEAR_EXPIRY_DAYS` (default 90), `PHARMACY_ADMIN_PASSWORD` (first run only).
