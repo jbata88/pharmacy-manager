@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from './api'
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth'
 import Login from './pages/Login'
@@ -16,10 +17,18 @@ import CloseDay from './pages/CloseDay'
 export default function App() {
   const { user, loading, logout } = useAuth()
   const navigate = useNavigate()
+  const [stopped, setStopped] = useState(false)
+  const shutdown = async () => {
+    if (!window.confirm('Shut down Pharmacy Manager? Everything is already saved. Remember to close the day first.')) return
+    try { await api('/shutdown', { method: 'POST' }) } catch { /* the server may stop before answering */ }
+    setStopped(true)
+  }
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'F2') { e.preventDefault(); navigate('/sale') } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [navigate])
+  if (stopped) return <div className="center"><div className="card narrow"><h2>Pharmacy Manager is shut down</h2>
+    <p>You can close this browser tab. To start again, double-click the Pharmacy Manager shortcut on your desktop.</p></div></div>
   if (loading) return <div className="center">Loading…</div>
   if (!user) return <Login />
   if (user.must_change_password) return <ChangePassword forced />
@@ -41,6 +50,7 @@ export default function App() {
         <div className="who">{user.full_name || user.username} <span className="tag">{user.role}</span></div>
         <NavLink to="/password">Change password</NavLink>
         <button className="link" onClick={logout}>Sign out</button>
+        <button className="link" onClick={shutdown}>Shut down app</button>
       </nav>
       <main>
         <Routes>

@@ -19,10 +19,11 @@ Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migr
 ## Run on Windows
 
 1. Install Python 3.11 or newer from python.org and tick **Add python.exe to PATH**.
-2. Copy this folder to the laptop and double-click `run.bat`. The first start installs what it needs; later starts take a few seconds.
-3. The app opens in your browser at http://127.0.0.1:8000. Keep the black window open while you work.
+2. Copy this folder to the laptop and double-click `run.bat`. The first time, a window shows the setup progress for a minute and a **Pharmacy Manager** shortcut is added to your desktop.
+3. From then on, double-click the desktop shortcut (or `run.bat`). The app starts in the background with no black window and opens in your browser at http://127.0.0.1:8000. Opening it again while it is running just opens the browser.
+4. To stop it, use **Shut down app** at the bottom of the menu (close the day first). `stop.bat` also stops it if the browser is closed.
 
-Data is stored in `%LOCALAPPDATA%\PharmacyManager\pharmacy.db`, with backups in the `backups` folder next to it. Copy that folder to a USB drive or cloud folder regularly. A proper Windows installer with its own app window comes in a later phase.
+Data is stored in `%LOCALAPPDATA%\PharmacyManager\pharmacy.db`, with backups in the `backups` folder next to it and a log in `pharmacy.log`. Copy that folder to a USB drive or cloud folder regularly.
 
 ## Design notes
 

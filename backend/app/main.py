@@ -12,7 +12,7 @@ from .backup import backup_now, daily_backup
 from .db import Base, SessionLocal, engine
 from .models import User
 from .routers import auth, days, products, purchases, sales, stock, suppliers
-from .security import admin_user, hash_password
+from .security import admin_user, audit, current_user, hash_password
 from fastapi import Depends
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -43,6 +43,17 @@ for r in (auth, suppliers, products, stock, purchases, sales, days):
 
 @app.get("/api/health")
 def health():
+    return {"ok": True, "app": "pharmacy-manager"}
+
+
+@app.post("/api/shutdown")
+def shutdown(user: User = Depends(current_user)):
+    """Stop the app (there is no console window to close). Data is already saved."""
+    import threading
+    with SessionLocal() as db:
+        audit(db, user, "shutdown")
+        db.commit()
+    threading.Timer(0.5, lambda: os._exit(0)).start()
     return {"ok": True}
 
 
