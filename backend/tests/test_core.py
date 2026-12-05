@@ -147,3 +147,10 @@ def test_daily_summary_splits_cash_and_card(client, admin, setup):
     s = client.get("/api/sales/summary/today", headers=admin).json()
     assert s["by_payment_fils"] == {"cash": 500, "card": 1400, "credit": 0}
     assert s["total_fils"] == 1900
+
+
+def test_in_stock_filter_lists_only_sellable_products(client, admin, setup):
+    client.post("/api/products", headers=admin, json={"name": "Empty item", "units": [{"name": "box", "factor": 1, "sell_price_fils": 100}]})
+    assert client.get("/api/products?in_stock=true", headers=admin).json() == []
+    buy(client, admin, setup, "A1", date.today() + timedelta(days=400), qty=1)
+    assert [p["name"] for p in client.get("/api/products?in_stock=true", headers=admin).json()] == ["Panadol 500mg"]

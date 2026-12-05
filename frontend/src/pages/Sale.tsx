@@ -16,14 +16,17 @@ export default function SalePage() {
 
   const [dayClosed, setDayClosed] = useState(false)
   useEffect(() => { input.current?.focus(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
+  const [open, setOpen] = useState(false); const [searched, setSearched] = useState<string | null>(null)
   useEffect(() => {
-    if (q.trim().length < 2) { setResults([]); return }
-    const t = setTimeout(() => api<Product[]>(`/products?q=${encodeURIComponent(q.trim())}&limit=20`).then(r => { setResults(r); setSel(0) }), 150)
+    if (!open) return
+    // Empty box: list what is in stock. Typing: search every active product (out-of-stock ones show alternatives).
+    const url = q.trim() ? `/products?q=${encodeURIComponent(q.trim())}&limit=20` : '/products?in_stock=true&limit=30'
+    const t = setTimeout(() => api<Product[]>(url).then(r => { setResults(r); setSel(0); setSearched(q.trim()) }), 150)
     return () => clearTimeout(t)
-  }, [q])
+  }, [q, open])
 
   const add = async (p: Product) => {
-    setErr(''); setDone(null); setAlts([])
+    setErr(''); setDone(null); setAlts([]); setOpen(false)
     if (p.sellable_qty <= 0) {
       setErr(p.qty_on_hand > 0 ? `${p.name}: all stock is expired` : `${p.name} is out of stock`)
       setAlts((await api<Product[]>(`/products/${p.id}/alternatives`)).filter(a => a.sellable_qty > 0))
@@ -80,12 +83,18 @@ export default function SalePage() {
     <div className="sale">
       <h2>New sale</h2>
       <div className="search">
-        <input ref={input} placeholder="Scan barcode or type a name / scientific name, then Enter" value={q}
-          onChange={e => setQ(e.target.value)} onKeyDown={onKey} />
-        {results.length > 0 && <ul className="dropdown">{results.map((p, i) =>
+        <span className="search-icon" aria-hidden>&#128269;</span>
+        <input ref={input} className="with-icon" placeholder="Click to see items in stock, type a name or scientific name, or scan the barcode" value={q}
+          onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onChange={e => { setQ(e.target.value); setOpen(true) }} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); onKey(e) }} />
+        {open && <ul className="dropdown">
+          {searched === '' && results.length > 0 && <li className="hint">Items in stock (A to Z). Type to search.</li>}
+          {searched === '' && results.length === 0 && <li className="hint">Nothing is in stock yet. Enter a purchase invoice first, under Purchases.</li>}
+          {!!searched && results.length === 0 && <li className="hint">No item matches "{searched}".</li>}
+          {results.map((p, i) =>
           <li key={p.id} className={i === sel ? 'sel' : ''} onMouseDown={() => { setQ(''); setResults([]); add(p) }}>
             <b>{p.name}</b> <span className="muted">{p.generic_name} {p.strength}</span>
-            <span className="right">{p.sellable_qty} {p.base_unit_name} · {p.units.map(u => `${u.name} ${jod(u.sell_price_fils)}`).join(' · ')}</span>
+            <span className={`right ${p.sellable_qty > 0 ? '' : 'bad-text'}`}>{p.sellable_qty > 0 ? `in stock: ${p.sellable_qty} ${p.base_unit_name}` : 'out of stock'} · {p.units.map(u => `${u.name} ${jod(u.sell_price_fils)}`).join(' · ')}</span>
           </li>)}</ul>}
       </div>
       {dayClosed && <div className="error">Today is closed, so no sales can be entered. An admin can reopen it from Close day.</div>}

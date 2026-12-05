@@ -49,7 +49,7 @@ def _set_barcodes(db: Session, p: Product, codes: list[str]) -> None:
 
 
 @router.get("", response_model=list[ProductOut])
-def search_products(q: str = "", include_inactive: bool = False, limit: int = 50,
+def search_products(q: str = "", include_inactive: bool = False, in_stock: bool = False, limit: int = 50,
                     _: User = Depends(current_user), db: Session = Depends(get_db)):
     stmt = select(Product).options(selectinload(Product.units), selectinload(Product.barcodes))
     if not include_inactive:
@@ -58,6 +58,10 @@ def search_products(q: str = "", include_inactive: bool = False, limit: int = 50
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
                               Product.id.in_(select(Barcode.product_id).where(Barcode.code == q.strip()))))
+    if in_stock:
+        today = date.today()
+        stmt = stmt.where(Product.id.in_(select(Batch.product_id).where(
+            Batch.qty_on_hand > 0, (Batch.expiry_date.is_(None)) | (Batch.expiry_date >= today))))
     rows = db.scalars(stmt.order_by(Product.name).limit(min(limit, 500))).all()
     return [to_out(db, p) for p in rows]
 
