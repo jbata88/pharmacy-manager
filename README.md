@@ -14,7 +14,7 @@ Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migr
 - **Sales history** by day with batch detail; admins can void a sale, which returns stock to the same batches.
 - **Close day**: end-of-day totals (cash, credit card, on account, tax, profit, voids, purchases), opening and counted cash with the over/short difference. Once a day is closed, no sales, purchases, voids or stock entries can be made for it; only an admin can reopen it. Past days with sales that were never closed are flagged on the dashboard. Any user can close a day.
 - **Audit log** of price changes, user changes, opening stock, voids, and closing/reopening days.
-- **Daily backup** of the database at start-up (last 30 days kept), plus `POST /api/backup` on demand.
+- **Backup & restore** (admin): download a backup file at any time; automatic backups at the first start of each day and at Close day (last 30 kept), optionally copied to a second folder such as a USB drive or OneDrive; restore from a backup file (the current data is saved as a safety copy first).
 
 ## Run on Windows
 

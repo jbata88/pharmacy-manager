@@ -233,3 +233,9 @@ class DayClosing(Base):
     reopened_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     reopened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closer: Mapped[User] = relationship(foreign_keys=[closed_by])
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")

@@ -3,7 +3,7 @@ import { api, fmtTime, jod, toFils } from '../api'
 import { useAuth } from '../auth'
 
 type Summary = { business_date: string; sales_count: number; void_count: number; total_fils: number; cash_fils: number; card_fils: number; credit_fils: number; tax_fils: number; gross_profit_fils: number; purchases_fils: number; purchase_count: number; discount_fils: number; void_fils: number }
-type Closing = Summary & { id: number; status: string; closed_by: string; closed_at: string; opening_cash_fils: number; expected_cash_fils: number; counted_cash_fils: number | null; cash_difference_fils: number | null; notes: string; reopened_at: string | null }
+type Closing = Summary & { id: number; status: string; closed_by: string; closed_at: string; opening_cash_fils: number; expected_cash_fils: number; counted_cash_fils: number | null; cash_difference_fils: number | null; notes: string; reopened_at: string | null; backup?: { path: string | null; extra_path: string | null; extra_error: string | null } }
 type Status = { today: string; today_closed: boolean; unclosed_days: string[] }
 
 export default function CloseDay() {
@@ -44,7 +44,8 @@ export default function CloseDay() {
       <h2>Close day</h2>
       {status && status.unclosed_days.length > 0 && <div className="error">These past days have sales but were not closed: {status.unclosed_days.join(', ')}. Close the oldest first.</div>}
       {done && <div className="ok">Closed {done.business_date}: {done.sales_count} sales, {jod(done.total_fils)} JOD.
-        {done.cash_difference_fils !== null && <> Cash difference {jod(done.cash_difference_fils)} JOD.</>} You can shut down now.</div>}
+        {done.cash_difference_fils !== null && <> Cash difference {jod(done.cash_difference_fils)} JOD.</>} Backup saved{done.backup?.extra_path ? ' (also to your second backup folder)' : ''}. You can shut down now.</div>}
+      {done?.backup?.extra_error && <div className="error">Backup to the second folder failed: {done.backup.extra_error}</div>}
       <section className="card">
         <div className="row">
           <label>Day<select value={day} onChange={e => setDay(e.target.value)}>

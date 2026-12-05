@@ -134,8 +134,8 @@ def test_product_shows_sellable_qty_and_nearest_unexpired_expiry(client, admin, 
 
 def test_backup_copies_database(client, admin, setup, tmp_path):
     from app.backup import backup_now
-    dest = backup_now(tmp_path)
-    assert dest and dest.stat().st_size > 0
+    dest = backup_now(tmp_path)["path"]
+    assert dest and __import__("os").path.getsize(dest) > 0
 
 
 def test_daily_summary_splits_cash_and_card(client, admin, setup):

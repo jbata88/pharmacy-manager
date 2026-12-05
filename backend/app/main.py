@@ -8,10 +8,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
-from .backup import backup_now, daily_backup
+from .backup import daily_backup
 from .db import Base, SessionLocal, engine
 from .models import User
-from .routers import auth, days, products, purchases, sales, stock, suppliers
+from .routers import auth, backup, days, products, purchases, sales, stock, suppliers
 from .security import admin_user, audit, current_user, hash_password
 from fastapi import Depends
 
@@ -37,7 +37,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Pharmacy Manager", lifespan=lifespan)
-for r in (auth, suppliers, products, stock, purchases, sales, days):
+for r in (auth, suppliers, products, stock, purchases, sales, days, backup):
     app.include_router(r.router)
 
 
@@ -55,12 +55,6 @@ def shutdown(user: User = Depends(current_user)):
         db.commit()
     threading.Timer(0.5, lambda: os._exit(0)).start()
     return {"ok": True}
-
-
-@app.post("/api/backup", dependencies=[Depends(admin_user)])
-def make_backup():
-    path = backup_now()
-    return {"path": str(path) if path else None}
 
 
 if STATIC_DIR.exists():
