@@ -154,3 +154,19 @@ def test_in_stock_filter_lists_only_sellable_products(client, admin, setup):
     assert client.get("/api/products?in_stock=true", headers=admin).json() == []
     buy(client, admin, setup, "A1", date.today() + timedelta(days=400), qty=1)
     assert [p["name"] for p in client.get("/api/products?in_stock=true", headers=admin).json()] == ["Panadol 500mg"]
+
+
+def test_sales_history_search_by_item(client, admin, setup):
+    buy(client, admin, setup, "A1", date.today() + timedelta(days=400), qty=3)
+    other = client.post("/api/products", headers=admin, json={"name": "Brufen 400mg", "generic_name": "Ibuprofen",
+        "units": [{"name": "box", "factor": 1, "sell_price_fils": 2000}]}).json()
+    client.post("/api/stock/opening", headers=admin, json={"product_id": other["id"], "base_qty": 5, "cost_per_base_fils": 1000,
+        "expiry_date": str(date.today() + timedelta(days=300))})
+    s1 = sell(client, admin, setup, 1).json()
+    s2 = client.post("/api/sales", headers=admin, json={"lines": [{"product_id": other["id"], "unit_id": other["units"][0]["id"], "qty": 1}]}).json()
+    ids = lambda q: [s["id"] for s in client.get(f"/api/sales?q={q}", headers=admin).json()]
+    assert ids("brufen") == [s2["id"]]
+    assert ids("paracet") == [s1["id"]]
+    assert ids("6291100000011") == [s1["id"]]
+    assert ids("") == [s2["id"], s1["id"]]
+    assert client.get(f"/api/sales?q=brufen&date_from={date.today() + timedelta(days=1)}", headers=admin).json() == []

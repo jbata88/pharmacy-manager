@@ -73,3 +73,4 @@ h2 button { font-size: 14px; font-weight: normal; }
 .empty { border: 2px dashed var(--line); border-radius: 8px; padding: 18px; text-align: center; color: var(--muted); margin-bottom: 12px; }
 input.big-qty { font-size: 17px; font-weight: 600; width: 80px; border: 2px solid var(--accent); }
 .card.quick { border: 2px solid var(--accent); }
+mark { background: #fff1a8; padding: 0 2px; border-radius: 2px; }

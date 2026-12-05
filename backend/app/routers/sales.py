@@ -1,12 +1,12 @@
 from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..days import require_open
 from ..db import get_db
-from ..models import Product, ProductUnit, Sale, SaleLine, User
+from ..models import Barcode, Product, ProductUnit, Sale, SaleLine, User
 from ..schemas import SaleIn, SaleLineOut, SaleOut
 from ..security import admin_user, audit, current_user
 from ..stock import allocate_fefo, move, tax_included
@@ -68,12 +68,22 @@ def create_sale(body: SaleIn, user: User = Depends(current_user), db: Session = 
 
 
 @router.get("", response_model=list[SaleOut])
-def list_sales(day: date | None = None, limit: int = 200, user: User = Depends(current_user),
-               db: Session = Depends(get_db)):
+def list_sales(day: date | None = None, date_from: date | None = None, date_to: date | None = None,
+               q: str = "", limit: int = 200, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Sales, newest first. `day` or `date_from`/`date_to` limit the dates; `q` keeps only sales that
+    contain a product whose name, scientific name or barcode matches."""
     stmt = select(Sale)
     if day:
-        stmt = stmt.where(Sale.created_at >= datetime.combine(day, time.min),
-                          Sale.created_at <= datetime.combine(day, time.max))
+        date_from = date_to = day
+    if date_from:
+        stmt = stmt.where(Sale.created_at >= datetime.combine(date_from, time.min))
+    if date_to:
+        stmt = stmt.where(Sale.created_at <= datetime.combine(date_to, time.max))
+    if q.strip():
+        like = f"%{q.strip()}%"
+        matching = select(Product.id).where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
+                                                Product.id.in_(select(Barcode.product_id).where(Barcode.code == q.strip()))))
+        stmt = stmt.where(Sale.id.in_(select(SaleLine.sale_id).where(SaleLine.product_id.in_(matching))))
     return [sale_out(s) for s in db.scalars(stmt.order_by(Sale.id.desc()).limit(min(limit, 1000))).all()]
 
 
