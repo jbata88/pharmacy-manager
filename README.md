@@ -23,7 +23,7 @@ Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migr
 3. From then on, double-click the desktop shortcut (or `run.bat`). The app starts in the background with no black window and opens in your browser at http://127.0.0.1:8000. Opening it again while it is running just opens the browser.
 4. To stop it, use **Shut down app** at the bottom of the menu (close the day first). `stop.bat` also stops it if the browser is closed.
 
-Data is stored in `%LOCALAPPDATA%\PharmacyManager\pharmacy.db`, with backups in the `backups` folder next to it and a log in `pharmacy.log`. Copy that folder to a USB drive or cloud folder regularly.
+A small "Starting" window with a progress bar shows while the app starts. Data is stored in `%LOCALAPPDATA%\PharmacyManager\pharmacy.db`, with backups in the `backups` folder next to it. If the app does not open, send `launcher.log` from that folder. Copy that folder to a USB drive or cloud folder regularly.
 
 ## Design notes
 
