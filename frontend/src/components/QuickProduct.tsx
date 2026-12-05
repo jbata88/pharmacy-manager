@@ -1,0 +1,57 @@
+import { useState, type FormEvent } from 'react'
+import { api, toFils, type Product } from '../api'
+
+/** Short "new product" form used from the purchase invoice. Full details can be edited later in Products. */
+export default function QuickProduct({ initialName, onCreated, onCancel }: { initialName: string; onCreated: (p: Product) => void; onCancel: () => void }) {
+  const looksLikeBarcode = /^\d{6,}$/.test(initialName.trim())
+  const [f, setF] = useState({
+    name: looksLikeBarcode ? '' : initialName, generic_name: '', strength: '', barcode: looksLikeBarcode ? initialName.trim() : '',
+    small: 'strip', smallPrice: '', big: 'box', factor: '1', bigPrice: '', tax: '0', reorder: '0', rx: false,
+  })
+  const [err, setErr] = useState('')
+  const set = (patch: Partial<typeof f>) => setF(x => ({ ...x, ...patch }))
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setErr('')
+    const factor = Math.max(1, parseInt(f.factor || '1'))
+    const units = factor > 1
+      ? [{ name: f.small.trim(), factor: 1, sell_price_fils: toFils(f.smallPrice) }, { name: f.big.trim(), factor, sell_price_fils: toFils(f.bigPrice) }]
+      : [{ name: f.big.trim(), factor: 1, sell_price_fils: toFils(f.bigPrice) }]
+    try {
+      const p = await api<Product>('/products', { body: {
+        name: f.name.trim(), generic_name: f.generic_name.trim(), strength: f.strength.trim(), base_unit_name: units[0].name,
+        tax_rate_bp: Math.round(parseFloat(f.tax || '0') * 100), reorder_level: parseInt(f.reorder || '0'), prescription_only: f.rx,
+        units, barcodes: f.barcode.trim() ? [f.barcode.trim()] : [] } })
+      onCreated(p)
+    } catch (x) { setErr((x as Error).message) }
+  }
+  const split = parseInt(f.factor || '1') > 1
+  return (
+    <form className="card quick" onSubmit={save}>
+      <h3>New product</h3>
+      <p className="muted small">Enter the basics now. You can add more details later under Products.</p>
+      <div className="row">
+        <label>Trade name *<input autoFocus required value={f.name} onChange={e => set({ name: e.target.value })} /></label>
+        <label>Scientific name<input value={f.generic_name} onChange={e => set({ generic_name: e.target.value })} /></label>
+        <label>Strength<input value={f.strength} placeholder="500mg" onChange={e => set({ strength: e.target.value })} /></label>
+        <label>Barcode<input value={f.barcode} onChange={e => set({ barcode: e.target.value })} /></label>
+      </div>
+      <div className="row">
+        <label>You buy it by the *<input required className="batch" value={f.big} onChange={e => set({ big: e.target.value })} /></label>
+        <label>Sell price per {f.big || 'pack'} (JOD) *<input required className="money" placeholder="0.000" value={f.bigPrice} onChange={e => set({ bigPrice: e.target.value })} /></label>
+        <label>Can you sell part of a {f.big || 'pack'}? How many pieces inside<input className="qty" type="number" min={1} value={f.factor} onChange={e => set({ factor: e.target.value })} /></label>
+        {split && <>
+          <label>Piece name<input className="batch" value={f.small} onChange={e => set({ small: e.target.value })} /></label>
+          <label>Sell price per {f.small || 'piece'} (JOD)<input className="money" placeholder="0.000" value={f.smallPrice} onChange={e => set({ smallPrice: e.target.value })} /></label>
+        </>}
+      </div>
+      <p className="muted small">{split ? `One ${f.big} = ${f.factor} ${f.small}. You can sell a full ${f.big} or a single ${f.small}.` : `Leave "pieces inside" at 1 if you only sell full ${f.big || 'packs'}.`}</p>
+      <div className="row">
+        <label>Tax % (included in price)<input className="qty" value={f.tax} onChange={e => set({ tax: e.target.value })} /></label>
+        <label>Reorder when stock falls to ({split ? f.small : f.big})<input className="qty" type="number" min={0} value={f.reorder} onChange={e => set({ reorder: e.target.value })} /></label>
+        <label className="check"><input type="checkbox" checked={f.rx} onChange={e => set({ rx: e.target.checked })} /> Prescription only</label>
+      </div>
+      {err && <div className="error">{err}</div>}
+      <button className="primary">Save product and add to invoice</button> <button type="button" onClick={onCancel}>Cancel</button>
+    </form>
+  )
+}

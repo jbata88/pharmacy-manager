@@ -37,20 +37,24 @@ export default function Purchases() {
       <h2>Purchases</h2>
       <section className="card">
         <h3>New supplier invoice</h3>
+        <div className="picker-label">Step 1: supplier and invoice details</div>
         <div className="row">
           <label>Supplier<select value={supplierId} onChange={e => setSupplierId(+e.target.value)}>
             <option value={0}>Choose…</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label>Invoice no.<input value={invNo} onChange={e => setInvNo(e.target.value)} /></label>
           <label>Invoice date<input type="date" value={invDate} onChange={e => setInvDate(e.target.value)} /></label>
         </div>
-        <ProductPicker onPick={add} placeholder="Scan or search to add a line" />
-        {lines.length > 0 && <table className="cart"><thead><tr><th>Product</th><th>Unit</th><th>Qty</th><th>Bonus</th><th>Cost / unit</th><th>Batch no.</th><th>Expiry</th><th>New sell price</th><th className="num">Total</th><th /></tr></thead>
+        <ProductPicker onPick={add} allowCreate label="Step 2: add the items on this invoice" />
+        {lines.length === 0 && <div className="empty">No items yet. Click the search box above to see your products, type a name, or scan a barcode.
+          If the item is new, use <b>+ New product</b>.</div>}
+        {lines.length > 0 && <p className="muted small">Step 3: for each item enter the quantity you received, any free bonus quantity, the cost per unit, the batch number and the expiry date.</p>}
+        {lines.length > 0 && <table className="cart"><thead><tr><th>Product</th><th>Unit</th><th>Quantity</th><th>Free bonus</th><th>Cost per unit (JOD)</th><th>Batch no.</th><th>Expiry</th><th>New sell price</th><th className="num">Total</th><th /></tr></thead>
           <tbody>{lines.map((l, i) => {
             const unit = l.product.units.find(u => u.id === l.unitId)!
             return <tr key={i}>
-              <td>{l.product.name}</td>
+              <td><b>{l.product.name}</b><div className="muted small">in stock: {l.product.sellable_qty} {l.product.base_unit_name}</div></td>
               <td><select value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value })}>{l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
-              <td><input className="qty" type="number" min={1} value={l.qty} onChange={e => upd(i, { qty: Math.max(1, +e.target.value) })} /></td>
+              <td><input className="qty big-qty" type="number" min={1} value={l.qty} autoFocus={i === lines.length - 1} onFocus={e => e.target.select()} onChange={e => upd(i, { qty: Math.max(1, +e.target.value) })} /></td>
               <td><input className="qty" type="number" min={0} value={l.bonus} onChange={e => upd(i, { bonus: Math.max(0, +e.target.value) })} /></td>
               <td><input className="money" placeholder="0.000" value={l.cost} onChange={e => upd(i, { cost: e.target.value })} /></td>
               <td><input className="batch" value={l.batch} onChange={e => upd(i, { batch: e.target.value })} /></td>
