@@ -96,7 +96,7 @@ RESET_WORDS = "DELETE ALL DATA"
 def reset_all(body: ResetIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
     """Start with an empty database: products, stock, suppliers, sales, purchases, closings and the
     activity log are removed. A full copy is saved first so this can be undone with Restore."""
-    if body.confirm.strip().upper() != RESET_WORDS:
+    if " ".join(body.confirm.split()).upper() != RESET_WORDS:
         raise HTTPException(400, f'Type {RESET_WORDS} to confirm')
     if not verify_password(body.password, admin.password_hash):
         raise HTTPException(400, "Your password is wrong")
