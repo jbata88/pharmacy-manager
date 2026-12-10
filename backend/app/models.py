@@ -69,6 +69,7 @@ class Product(Base):
     prescription_only: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     legacy_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    source: Mapped[str] = mapped_column(String(30), default="")  # "" = typed in; "catalog", "falcon"... = imported
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     units: Mapped[list["ProductUnit"]] = relationship(

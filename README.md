@@ -15,6 +15,7 @@ Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migr
 - **Close day**: end-of-day totals (cash, credit card, on account, tax, profit, voids, purchases), opening and counted cash with the over/short difference. Once a day is closed, no sales, purchases, voids or stock entries can be made for it; only an admin can reopen it. Past days with sales that were never closed are flagged on the dashboard. Any user can close a day.
 - **Audit log** of price changes, user changes, opening stock, voids, and closing/reopening days.
 - **Close year** (admin): the year's sales (cash, card, on account), discounts, voids, tax, gross profit and purchases, a month-by-month table, and stock value at cost on 31 December with the expired part. A year can be closed once 31 December is closed and every day with sales in that year is closed. Closing saves the figures, keeps a year-end backup outside the 30-day rotation, and locks the year (no sales, voids, back-dated invoices or day reopening). Stock carries over. An admin can reopen a year.
+- **Import drug list** (admin, Products page): load the Jordan drug list that comes with the app (about 10,800 JFDA-registered products and packs, ~7,500 with a public price and ~5,200 with a barcode), or any Excel/CSV list such as a Falcon export. Columns are recognised in English or Arabic and can be changed by hand; a preview shows what will happen first. Imported products get no stock. Existing products (same barcode, or same trade name + strength + form) are never overwritten; only their empty fields are filled, and their prices change only if you tick that box. A backup is saved before each import.
 - **Backup & restore** (admin): download a backup file at any time; automatic backups at the first start of each day and at Close day (last 30 kept), optionally copied to a second folder such as a USB drive or OneDrive; restore from a backup file (the current data is saved as a safety copy first).
 
 ## Run on Windows
@@ -30,7 +31,8 @@ A small "Starting" window with a progress bar shows while the app starts. Data i
 
 - Money is stored as whole fils (1 JOD = 1000 fils). Shelf prices include tax; the tax part of each sale line is worked out from the product's rate.
 - Stock is stored in each product's smallest unit. It never changes without a row in `stock_movements`; `batches.qty_on_hand` is a running total kept in the same transaction.
-- `products.legacy_id` is reserved for the Falcon migration.
+- `products.legacy_id` is reserved for the Falcon migration; `products.source` says where an imported product came from (`jordan-list`, `falcon`, ...).
+- The Jordan list (`backend/app/data/jordan-drug-catalog.xlsx`) is built by `tools/build_jordan_catalog.py` from [izzatahmed/dalil](https://github.com/izzatahmed/dalil), which collects JFDA data: the registered-medicines workbook (June 2026) plus the JFDA public price search (Nov 2026). Price priority: JFDA search 2026-11, Drug Center website 2026-11 (retail, unofficial), JFDA reduced list 2023-07, JFDA price list 2020-12. The file's "Price Source" and "Price Date" columns say which one each price came from. Rebuild with `python tools/build_jordan_catalog.py <dalil checkout> backend/app/data/jordan-drug-catalog.xlsx`.
 
 ## Development
 
