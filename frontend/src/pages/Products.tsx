@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, whole, jod, toFils, type Product } from '../api'
+import { api, jod, toFils, type Product } from '../api'
 import { useAuth } from '../auth'
+import QtyInput from '../components/QtyInput'
 
 type Form = Omit<Product, 'id' | 'qty_on_hand' | 'sellable_qty' | 'nearest_expiry' | 'units' | 'barcodes'> & {
   id?: number; units: { id?: number; name: string; factor: number; price: string }[]; barcodes: string; tax: string
@@ -47,7 +48,7 @@ export default function Products() {
           <label>Manufacturer<input value={form.manufacturer} onChange={e => set({ manufacturer: e.target.value })} /></label>
           <label>Category<input value={form.category} onChange={e => set({ category: e.target.value })} /></label>
           <label>Tax % (included in price)<input value={form.tax} onChange={e => set({ tax: e.target.value })} /></label>
-          <label>Reorder level (smallest unit)<input type="number" min={0} value={form.reorder_level} onChange={e => set({ reorder_level: whole(e.target.value, 0) })} /></label>
+          <label>Reorder level (smallest unit)<QtyInput className="" min={0} value={form.reorder_level} onChange={n => set({ reorder_level: n })} /></label>
         </div>
         <label>Barcodes (comma separated)<input value={form.barcodes} onChange={e => set({ barcodes: e.target.value })} /></label>
         <h4>Units and prices</h4>
@@ -55,7 +56,7 @@ export default function Products() {
         <table><thead><tr><th>Unit</th><th>Size</th><th>Sell price (JOD, incl. tax)</th><th /></tr></thead><tbody>
           {form.units.map((u, i) => <tr key={i}>
             <td><input required value={u.name} onChange={e => set({ units: form.units.map((x, j) => j === i ? { ...x, name: e.target.value } : x) })} /></td>
-            <td><input type="number" min={1} value={u.factor} onChange={e => set({ units: form.units.map((x, j) => j === i ? { ...x, factor: +e.target.value } : x) })} /></td>
+            <td><QtyInput className="" value={u.factor} onChange={n => set({ units: form.units.map((x, j) => j === i ? { ...x, factor: n } : x) })} /></td>
             <td><input value={u.price} onChange={e => set({ units: form.units.map((x, j) => j === i ? { ...x, price: e.target.value } : x) })} /></td>
             <td>{form.units.length > 1 && <button type="button" className="link" onClick={() => set({ units: form.units.filter((_, j) => j !== i) })}>remove</button>}</td>
           </tr>)}</tbody></table>

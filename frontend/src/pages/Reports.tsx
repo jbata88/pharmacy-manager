@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, jod, type Supplier } from '../api'
+import QtyInput from '../components/QtyInput'
 
 type Col = { key: string; label: string; type: 'text' | 'int' | 'money' | 'pct' | 'date' | 'datetime' }
 type Table = { title: string; columns: Col[]; rows: Record<string, unknown>[]; totals: Record<string, unknown> | null }
@@ -119,11 +120,11 @@ export default function Reports() {
         {def.params.includes('days') && <label>Expiring within<select value={f.days} onChange={e => setF({ ...f, days: +e.target.value })}>
           {[30, 60, 90, 180, 365].map(d => <option key={d} value={d}>{d} days</option>)}</select></label>}
         {def.params.includes('reorder') && <>
-          <label>Sales speed from last (days)<input type="number" min={7} value={f.lookback} onChange={e => setF({ ...f, lookback: +e.target.value })} /></label>
-          <label>Order enough for (days)<input type="number" min={1} value={f.cover} onChange={e => setF({ ...f, cover: +e.target.value })} /></label></>}
+          <label>Sales speed from last (days)<QtyInput className="" min={7} value={f.lookback} onChange={n => setF({ ...f, lookback: n })} /></label>
+          <label>Order enough for (days)<QtyInput className="" min={1} value={f.cover} onChange={n => setF({ ...f, cover: n })} /></label></>}
         {def.params.includes('dead') && <>
-          <label>No sales in last (days)<input type="number" min={7} value={f.deadDays} onChange={e => setF({ ...f, deadDays: +e.target.value })} /></label>
-          <label>Sold at most (base units)<input type="number" min={0} value={f.maxSold} onChange={e => setF({ ...f, maxSold: +e.target.value })} /></label></>}
+          <label>No sales in last (days)<QtyInput className="" min={7} value={f.deadDays} onChange={n => setF({ ...f, deadDays: n })} /></label>
+          <label>Sold at most (base units)<QtyInput className="" min={0} value={f.maxSold} onChange={n => setF({ ...f, maxSold: n })} /></label></>}
         {def.params.includes('batch') && <label>Batch no.<input value={f.batch} onChange={e => setF({ ...f, batch: e.target.value })} placeholder="e.g. A123" /></label>}
         {def.params.includes('product') && <label>Item name<input value={f.product} onChange={e => setF({ ...f, product: e.target.value })} placeholder="e.g. Panadol" /></label>}
         {def.params.includes('supplier') && <label>Supplier<select value={f.supplier} onChange={e => setF({ ...f, supplier: e.target.value })}>

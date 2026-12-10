@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
-import { api, jod, localDate, toFils, whole, type Product, type Purchase, type Supplier } from '../api'
+import { api, jod, localDate, toFils, type Product, type Purchase, type Supplier } from '../api'
 import ProductPicker from '../components/ProductPicker'
+import QtyInput from '../components/QtyInput'
 
 type Line = { product: Product; unitId: number; qty: number; bonus: number; cost: string; batch: string; expiry: string; price: string }
 const today = () => localDate()
@@ -56,8 +57,8 @@ export default function Purchases() {
             return <tr key={i}>
               <td><b>{l.product.name}</b><div className="muted small">in stock: {l.product.sellable_qty} {l.product.base_unit_name}</div></td>
               <td><select value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value })}>{l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
-              <td><input className="qty big-qty" type="number" min={1} value={l.qty} autoFocus={i === lines.length - 1} onFocus={e => e.target.select()} onChange={e => upd(i, { qty: whole(e.target.value) })} /></td>
-              <td><input className="qty" type="number" min={0} value={l.bonus} onChange={e => upd(i, { bonus: whole(e.target.value, 0) })} /></td>
+              <td><QtyInput className="qty big-qty" value={l.qty} autoFocus={i === lines.length - 1} onChange={n => upd(i, { qty: n })} /></td>
+              <td><QtyInput min={0} value={l.bonus} onChange={n => upd(i, { bonus: n })} /></td>
               <td><input className="money" placeholder="0.000" value={l.cost} onChange={e => upd(i, { cost: e.target.value })} /></td>
               <td><input className="batch" value={l.batch} onChange={e => upd(i, { batch: e.target.value })} /></td>
               <td><input type="date" value={l.expiry} onChange={e => upd(i, { expiry: e.target.value })} /></td>
