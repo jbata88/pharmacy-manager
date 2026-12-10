@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { api, jod, toFils, type Product } from '../api'
 import { useAuth } from '../auth'
 import QtyInput from '../components/QtyInput'
@@ -35,7 +36,8 @@ export default function Products() {
 
   return (
     <div>
-      <h2>Products {admin && <button className="primary" onClick={() => { setErr(''); setForm(blank()) }}>Add product</button>}</h2>
+      <h2>Products {admin && <button className="primary" onClick={() => { setErr(''); setForm(blank()) }}>Add product</button>}
+        {admin && <> <Link to="/products/import"><button>Import drug list</button></Link></>}</h2>
       {form && <form className="card" onSubmit={save}>
         <h3>{form.id ? `Edit ${form.name}` : 'New product'}</h3>
         <div className="row">

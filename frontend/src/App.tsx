@@ -6,6 +6,7 @@ import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
 import SalePage from './pages/Sale'
 import Products from './pages/Products'
+import ImportCatalog from './pages/ImportCatalog'
 import Purchases from './pages/Purchases'
 import Stock from './pages/Stock'
 import SalesHistory from './pages/SalesHistory'
@@ -66,6 +67,7 @@ export default function App() {
           <Route path="/purchases" element={<Purchases />} />
           <Route path="/stock" element={<Stock />} />
           <Route path="/products" element={<Products />} />
+          <Route path="/products/import" element={admin ? <ImportCatalog /> : <Navigate to="/" />} />
           <Route path="/suppliers" element={<Suppliers />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/users" element={admin ? <Users /> : <Navigate to="/" />} />

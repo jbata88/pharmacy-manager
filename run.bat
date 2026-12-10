@@ -9,6 +9,12 @@ if not exist .venv\Scripts\pythonw.exe (
   .venv\Scripts\python -m pip install --upgrade pip >nul
   .venv\Scripts\python -m pip install -r backend\requirements.txt || goto :error
 )
+REM After an update: install anything new in requirements.txt (e.g. the Excel reader for drug lists).
+fc /b backend\requirements.txt .venv\requirements.installed >nul 2>&1 || (
+  echo Updating components...
+  .venv\Scripts\python -m pip install -r backend\requirements.txt || goto :error
+  copy /y backend\requirements.txt .venv\requirements.installed >nul
+)
 if not exist .venv\shortcut.done call :shortcut
 start "" ".venv\Scripts\pythonw.exe" "backend\launcher.py"
 exit /b 0
