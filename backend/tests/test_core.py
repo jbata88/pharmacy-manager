@@ -3,9 +3,9 @@ from datetime import date, timedelta
 from conftest import login
 
 
-def buy(client, admin, setup, batch_no, expiry, qty, unit="box", cost=900, bonus=0):
+def buy(client, admin, setup, batch_no, expiry, qty, unit="box", cost=900, bonus=0, invoice_no=None):
     r = client.post("/api/purchases", headers=admin, json={
-        "supplier_id": setup["supplier"]["id"], "invoice_no": f"INV-{batch_no}", "invoice_date": str(date.today()),
+        "supplier_id": setup["supplier"]["id"], "invoice_no": invoice_no or f"INV-{batch_no}", "invoice_date": str(date.today()),
         "lines": [{"product_id": setup["product"]["id"], "unit_id": setup["units"][unit], "qty": qty,
                    "bonus_qty": bonus, "unit_cost_fils": cost, "batch_no": batch_no,
                    "expiry_date": str(expiry) if expiry else None}]})
@@ -19,9 +19,12 @@ def sell(client, headers, setup, qty, unit="strip", **extra):
 
 
 def test_login_and_must_change_password(client):
-    h = login(client)
+    h = login(client, ready=False)
     me = client.get("/api/auth/me", headers=h).json()
     assert me["must_change_password"] is True
+    # nothing else works until the password is changed
+    assert client.get("/api/products", headers=h).status_code == 403
+    assert client.post("/api/sales", headers=h, json={"lines": [{"product_id": 1, "unit_id": 1, "qty": 1}]}).status_code == 403
     assert client.post("/api/auth/change-password", headers=h,
                        json={"current_password": "admin", "new_password": "s3cret!"}).status_code == 200
     assert client.post("/api/auth/login", json={"username": "admin", "password": "admin"}).status_code == 401

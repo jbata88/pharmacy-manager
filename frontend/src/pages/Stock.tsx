@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, jod, toFils, type Batch, type Product } from '../api'
+import { api, jod, toFils, whole, type Batch, type Product } from '../api'
 import { useAuth } from '../auth'
 import ProductPicker from '../components/ProductPicker'
 
@@ -51,17 +51,17 @@ export default function Stock() {
           <b>{opening.name}</b>
           <label>Batch no.<input value={ob.batch} onChange={e => setOb({ ...ob, batch: e.target.value })} /></label>
           <label>Expiry<input type="date" value={ob.expiry} onChange={e => setOb({ ...ob, expiry: e.target.value })} /></label>
-          <label>Qty ({opening.base_unit_name})<input type="number" min={1} value={ob.qty} onChange={e => setOb({ ...ob, qty: +e.target.value })} /></label>
+          <label>Qty ({opening.base_unit_name})<input type="number" min={1} value={ob.qty} onChange={e => setOb({ ...ob, qty: whole(e.target.value) })} /></label>
           <label>Cost per {opening.base_unit_name} (JOD)<input value={ob.cost} onChange={e => setOb({ ...ob, cost: e.target.value })} /></label>
           <button className="primary">Add</button><button type="button" onClick={() => setOpening(null)}>Cancel</button>
         </form>}
-        {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
+        {err && <div className="error">{err}</div>}
       </details>}
-      {msg && !opening && <div className="ok">{msg}</div>}
+      {msg && <div className="ok">{msg}</div>}
       {wo && <div className="modal-bg" onClick={() => setWo(null)}><form className="card modal" onClick={e => e.stopPropagation()} onSubmit={saveWo}>
         <h3>Write off stock</h3>
         <p><b>{wo.product_name}</b> · batch {wo.batch_no || '—'} · expiry {wo.expiry_date ?? 'unknown'} · {wo.qty_on_hand} in stock</p>
-        <label>Quantity ({wo.qty_on_hand} max)<input type="number" min={1} max={wo.qty_on_hand} value={woF.qty} autoFocus onChange={e => setWoF({ ...woF, qty: +e.target.value })} /></label>
+        <label>Quantity ({wo.qty_on_hand} max)<input type="number" min={1} max={wo.qty_on_hand} value={woF.qty} autoFocus onChange={e => setWoF({ ...woF, qty: whole(e.target.value) })} /></label>
         <label>Reason<select value={woF.reason} onChange={e => setWoF({ ...woF, reason: e.target.value })}>
           {['expired', 'damaged', 'lost', 'recalled', 'other'].map(r => <option key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</option>)}</select></label>
         <label>Note (optional)<input value={woF.note} onChange={e => setWoF({ ...woF, note: e.target.value })} /></label>

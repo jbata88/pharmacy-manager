@@ -21,10 +21,18 @@ def client():
         yield c
 
 
-def login(c, username="admin", password="admin"):
+def login(c, username="admin", password="admin", ready=True):
+    """Sign in. With ready=True, also does the forced first-time password change (keeping the same password)."""
     r = c.post("/api/auth/login", json={"username": username, "password": password})
     assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['token']}"}
+    h = {"Authorization": f"Bearer {r.json()['token']}"}
+    if ready and r.json()["user"]["must_change_password"]:
+        from app.db import SessionLocal
+        from app.models import User
+        with SessionLocal() as db:
+            db.get(User, r.json()["user"]["id"]).must_change_password = False
+            db.commit()
+    return h
 
 
 @pytest.fixture()

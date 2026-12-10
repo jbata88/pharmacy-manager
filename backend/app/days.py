@@ -53,8 +53,8 @@ def summarize(db: Session, day: date, last_day: date | None = None) -> dict:
 
 def unclosed_days(db: Session, before: date) -> list[date]:
     """Past days that had sales but were never closed (newest first, max 30)."""
-    sale_days = db.scalars(select(func.date(Sale.created_at)).where(Sale.created_at < datetime.combine(before, time.min))
-                           .group_by(func.date(Sale.created_at)).order_by(func.date(Sale.created_at).desc()).limit(60)).all()
-    closed = set(db.scalars(select(DayClosing.business_date).where(DayClosing.status == "closed")).all())
-    out = [date.fromisoformat(str(d)) for d in sale_days]
-    return [d for d in out if d not in closed][:30]
+    closed = select(DayClosing.business_date).where(DayClosing.status == "closed")
+    day = func.date(Sale.created_at)
+    rows = db.scalars(select(day).where(Sale.created_at < datetime.combine(before, time.min), day.not_in(closed))
+                      .group_by(day).order_by(day.desc()).limit(30)).all()
+    return [date.fromisoformat(str(d)) for d in rows]

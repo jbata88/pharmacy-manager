@@ -54,6 +54,9 @@ def close_day(body: CloseIn, user: User = Depends(current_user), db: Session = D
     day = body.business_date or date.today()
     if day > date.today():
         raise HTTPException(400, "You cannot close a future day")
+    from ..days import is_year_closed
+    if is_year_closed(db, day.year):
+        raise HTTPException(423, f"The year {day.year} is closed. Reopen the year first.")
     c = db.scalar(select(DayClosing).where(DayClosing.business_date == day))
     if c and c.status == "closed":
         raise HTTPException(409, f"{day} is already closed")

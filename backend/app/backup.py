@@ -117,4 +117,6 @@ def restore_from(path: Path) -> str:
     engine.dispose()  # close pooled connections before overwriting
     _copy_db(path, live)
     engine.dispose()
+    from .main import init_db  # an older backup may lack newer tables or columns
+    init_db()
     return str(safety)

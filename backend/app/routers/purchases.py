@@ -1,7 +1,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..days import require_open
@@ -35,6 +35,12 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
     from ..days import is_year_closed
     if is_year_closed(db, body.invoice_date.year):
         raise HTTPException(423, f"The year {body.invoice_date.year} is closed; this invoice date cannot be used.")
+    if body.invoice_no.strip():
+        dup = db.scalar(select(PurchaseInvoice).where(PurchaseInvoice.supplier_id == body.supplier_id,
+                                                      func.lower(PurchaseInvoice.invoice_no) == body.invoice_no.strip().lower()))
+        if dup:
+            raise HTTPException(409, f"Invoice {dup.invoice_no} from this supplier was already entered on "
+                                     f"{dup.created_at:%Y-%m-%d} (purchase #{dup.id})")
     today = date.today()
     inv = PurchaseInvoice(supplier_id=body.supplier_id, invoice_no=body.invoice_no.strip(),
                           invoice_date=body.invoice_date, notes=body.notes, user_id=user.id)

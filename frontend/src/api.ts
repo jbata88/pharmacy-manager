@@ -7,7 +7,7 @@ export type Product = {
 }
 export type Supplier = { id: number; name: string; phone: string; notes: string; active: boolean }
 export type Batch = { id: number; product_id: number; product_name: string; batch_no: string; expiry_date: string | null; qty_on_hand: number; cost_per_base_fils: number; days_to_expiry: number | null }
-export type SaleLine = { id: number; product_id: number; product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; base_qty: number; unit_price_fils: number; line_total_fils: number; tax_fils: number }
+export type SaleLine = { id: number; product_id: number; product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; base_qty: number; unit_price_fils: number; line_total_fils: number; tax_fils: number; matched?: boolean }
 export type Sale = { id: number; user_name: string; customer_name: string; total_fils: number; discount_fils: number; tax_fils: number; payment_method: string; status: string; created_at: string; lines: SaleLine[] }
 export type Purchase = { id: number; supplier_name: string; invoice_no: string; invoice_date: string; total_fils: number; created_at: string; warnings: string[]; lines: { product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; qty: number; bonus_qty: number; unit_cost_fils: number; line_total_fils: number }[] }
 
@@ -21,7 +21,11 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const t = getToken()
   if (t) headers.Authorization = `Bearer ${t}`
-  const res = await fetch(`/api${path}`, { method: opts.method ?? (opts.body ? 'POST' : 'GET'), headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
+  let bad = false
+  const body = opts.body ? JSON.stringify(opts.body, (_k, v) => { if (typeof v === 'number' && !Number.isFinite(v)) bad = true; return v }) : undefined
+  // A mistyped amount (letters, a comma instead of a dot, a minus sign) must never be sent as 0 or a wrong number.
+  if (bad) throw new ApiError(400, 'Please check the amounts you typed: use numbers with a dot for decimals, for example 1.250')
+  const res = await fetch(`/api${path}`, { method: opts.method ?? (opts.body ? 'POST' : 'GET'), headers, body })
   if (!res.ok) {
     let msg = res.statusText
     try {
@@ -35,9 +39,18 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
 }
 
 /** 1250 fils -> "1.250" */
-export const jod = (fils: number) => (fils / 1000).toFixed(3)
-/** "1.25" -> 1250 */
-export const toFils = (s: string) => Math.round(parseFloat(s || '0') * 1000)
+export const jod = (fils: number) => Number.isFinite(fils) ? (fils / 1000).toFixed(3) : '?'
+/** "1.25" -> 1250; blank -> 0; anything that is not a plain amount (e.g. "1,5", "-2", "abc") -> NaN */
+export const toFils = (s: string) => {
+  const t = (s ?? '').trim()
+  if (t === '') return 0
+  return /^\d+(\.\d{0,3})?$|^\.\d{1,3}$/.test(t) ? Math.round(parseFloat(t) * 1000) : NaN
+}
+/** Today's date on this computer (not UTC), as YYYY-MM-DD */
+export const localDate = (d: Date = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+/** A whole number of at least `min` from a number box (blank or decimals are corrected) */
+export const whole = (v: string, min = 1) => Math.max(min, Math.floor(Number(v)) || min)
 export const fmtDate = (s: string | null) => s ?? '—'
 export const fmtTime = (s: string) => new Date(s.replace(' ', 'T')).toLocaleString()
 

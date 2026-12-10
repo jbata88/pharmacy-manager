@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { api, ApiError, jod, PAYMENT_LABELS, toFils, type Product, type Sale } from '../api'
+import { api, ApiError, jod, PAYMENT_LABELS, toFils, whole, type Product, type Sale } from '../api'
 import { useAuth } from '../auth'
 
 type Line = { product: Product; unitId: number; qty: number; discount: string; price: string }
@@ -65,6 +65,8 @@ export default function SalePage() {
 
   const complete = async () => {
     setErr('')
+    const over = lines.find(l => lineTotal(l) < 0)
+    if (over) return setErr(`${over.product.name}: the discount is bigger than the line total`)
     try {
       const s = await api<Sale>('/sales', { body: {
         payment_method: payment, customer_name: customer,
@@ -108,7 +110,7 @@ export default function SalePage() {
           <td>{l.product.name}<div className="muted small">{l.product.generic_name}{l.product.nearest_expiry ? ` · exp ${l.product.nearest_expiry}` : ''}</div></td>
           <td><select value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value, price: '' })}>
             {l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
-          <td className="num"><input className="qty" type="number" min={1} value={l.qty} onChange={e => upd(i, { qty: Math.max(1, +e.target.value) })} /></td>
+          <td className="num"><input className="qty" type="number" min={1} value={l.qty} onChange={e => upd(i, { qty: whole(e.target.value) })} /></td>
           <td className="num">{user?.role === 'admin'
             ? <input className="money" placeholder={jod(unitOf(l).sell_price_fils)} value={l.price} onChange={e => upd(i, { price: e.target.value })} />
             : jod(unitOf(l).sell_price_fils)}</td>

@@ -122,6 +122,10 @@ def update_product(product_id: int, body: ProductIn, admin: User = Depends(admin
             setattr(p, k, v)
 
     existing = {u.id: u for u in p.units}
+    old_base = next((u for u in p.units if u.factor == 1), None)
+    new_base = next(u for u in body.units if u.factor == 1)
+    if old_base and new_base.id != old_base.id and db.scalar(select(func.count()).select_from(Batch).where(Batch.product_id == p.id)):
+        raise HTTPException(400, f"Stock is counted in '{old_base.name}', so it must stay the unit with size 1")
     incoming_ids = {u.id for u in body.units if u.id}
     for uid, unit in existing.items():
         if uid not in incoming_ids:
@@ -134,8 +138,9 @@ def update_product(product_id: int, body: ProductIn, admin: User = Depends(admin
     for u in body.units:
         if u.id and u.id in existing:
             unit = existing[u.id]
-            if unit.factor != u.factor and db.scalar(
-                    select(func.count()).select_from(PurchaseLine).where(PurchaseLine.unit_id == unit.id)):
+            if unit.factor != u.factor and (
+                    db.scalar(select(func.count()).select_from(PurchaseLine).where(PurchaseLine.unit_id == unit.id))
+                    or db.scalar(select(func.count()).select_from(SaleLine).where(SaleLine.unit_id == unit.id))):
                 raise HTTPException(400, f"Unit '{unit.name}' is used in past invoices; its size cannot change")
             if unit.sell_price_fils != u.sell_price_fils:
                 changes.append(f"price {unit.name}: {unit.sell_price_fils} -> {u.sell_price_fils}")

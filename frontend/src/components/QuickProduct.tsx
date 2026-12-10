@@ -16,6 +16,7 @@ export default function QuickProduct({ initialName, onCreated, onCancel }: { ini
     const units = factor > 1
       ? [{ name: f.small.trim(), factor: 1, sell_price_fils: toFils(f.smallPrice) }, { name: f.big.trim(), factor, sell_price_fils: toFils(f.bigPrice) }]
       : [{ name: f.big.trim(), factor: 1, sell_price_fils: toFils(f.bigPrice) }]
+    if (factor > 1 && !f.smallPrice.trim()) return setErr(`Enter the sell price per ${f.small || 'piece'}, or set the pack size to 1`)
     try {
       const p = await api<Product>('/products', { body: {
         name: f.name.trim(), generic_name: f.generic_name.trim(), strength: f.strength.trim(), base_unit_name: units[0].name,

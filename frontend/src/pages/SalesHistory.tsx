@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useState } from 'react'
-import { api, fmtTime, jod, PAYMENT_LABELS, type Sale } from '../api'
+import { api, fmtTime, jod, localDate, PAYMENT_LABELS, type Sale } from '../api'
 import { useAuth } from '../auth'
 
-const iso = (d: Date) => d.toISOString().slice(0, 10)
+const iso = (d: Date) => localDate(d)
 
 export default function SalesHistory() {
   const { user } = useAuth()
@@ -20,10 +20,12 @@ export default function SalesHistory() {
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t) }, [from, to, q])
 
   const term = q.trim().toLowerCase()
-  const matches = (name: string) => term && name.toLowerCase().includes(term)
+  // The server marks lines whose item matched the search (by name, scientific name or barcode).
+  const matched = new Set(term ? list.flatMap(s => s.lines.filter(l => l.matched).map(l => l.product_name)) : [])
+  const matches = (name: string) => matched.has(name)
   const done = list.filter(s => s.status === 'completed')
   // When searching, also total just the matching item lines (quantity sold and value).
-  const matchLines = term ? done.flatMap(s => s.lines.filter(l => matches(l.product_name))) : []
+  const matchLines = term ? done.flatMap(s => s.lines.filter(l => l.matched)) : []
   const quick = (days: number) => { const d = new Date(); d.setDate(d.getDate() - days); setFrom(days < 0 ? '' : iso(d)); setTo(days < 0 ? '' : today) }
 
   const voidSale = async (id: number) => {

@@ -6,7 +6,7 @@ from ..db import get_db
 from ..models import User, UserSession
 from ..schemas import ChangePasswordIn, LoginIn, LoginOut, UserCreate, UserOut, UserUpdate
 from ..security import (admin_user, audit, create_session, current_user, hash_password,
-                        verify_password)
+                        signed_in_user, verify_password)
 
 router = APIRouter(prefix="/api", tags=["auth"])
 
@@ -20,19 +20,19 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/logout")
-def logout(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def logout(user: User = Depends(signed_in_user), db: Session = Depends(get_db)):
     db.query(UserSession).filter(UserSession.user_id == user.id).delete()
     db.commit()
     return {"ok": True}
 
 
 @router.get("/auth/me", response_model=UserOut)
-def me(user: User = Depends(current_user)):
+def me(user: User = Depends(signed_in_user)):
     return user
 
 
 @router.post("/auth/change-password")
-def change_password(body: ChangePasswordIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def change_password(body: ChangePasswordIn, user: User = Depends(signed_in_user), db: Session = Depends(get_db)):
     if not verify_password(body.current_password, user.password_hash):
         raise HTTPException(400, "Current password is wrong")
     user = db.merge(user)

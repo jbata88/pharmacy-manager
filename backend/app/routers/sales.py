@@ -14,7 +14,7 @@ from ..stock import allocate_fefo, move, tax_included
 router = APIRouter(prefix="/api/sales", tags=["sales"])
 
 
-def sale_out(s: Sale) -> SaleOut:
+def sale_out(s: Sale, matched: set[int] = frozenset()) -> SaleOut:
     return SaleOut(
         id=s.id, user_name=s.user.full_name or s.user.username, customer_name=s.customer_name,
         total_fils=s.total_fils, discount_fils=s.discount_fils, tax_fils=s.tax_fils,
@@ -22,7 +22,7 @@ def sale_out(s: Sale) -> SaleOut:
         lines=[SaleLineOut(id=l.id, product_id=l.product_id, product_name=l.product.name, unit_name=l.unit.name,
                            batch_no=l.batch.batch_no, expiry_date=l.batch.expiry_date, base_qty=l.base_qty,
                            unit_price_fils=l.unit_price_fils, line_total_fils=l.line_total_fils,
-                           tax_fils=l.tax_fils) for l in s.lines])
+                           tax_fils=l.tax_fils, matched=l.product_id in matched) for l in s.lines])
 
 
 @router.post("", response_model=SaleOut)
@@ -73,6 +73,7 @@ def list_sales(day: date | None = None, date_from: date | None = None, date_to: 
     """Sales, newest first. `day` or `date_from`/`date_to` limit the dates; `q` keeps only sales that
     contain a product whose name, scientific name or barcode matches."""
     stmt = select(Sale)
+    matched: set[int] = set()
     if day:
         date_from = date_to = day
     if date_from:
@@ -84,7 +85,8 @@ def list_sales(day: date | None = None, date_from: date | None = None, date_to: 
         matching = select(Product.id).where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
                                                 Product.id.in_(select(Barcode.product_id).where(Barcode.code == q.strip()))))
         stmt = stmt.where(Sale.id.in_(select(SaleLine.sale_id).where(SaleLine.product_id.in_(matching))))
-    return [sale_out(s) for s in db.scalars(stmt.order_by(Sale.id.desc()).limit(min(limit, 1000))).all()]
+        matched = set(db.scalars(matching).all())
+    return [sale_out(s, matched) for s in db.scalars(stmt.order_by(Sale.id.desc()).limit(min(limit, 1000))).all()]
 
 
 @router.get("/summary/today")

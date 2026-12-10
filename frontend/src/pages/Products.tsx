@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, jod, toFils, type Product } from '../api'
+import { api, whole, jod, toFils, type Product } from '../api'
 import { useAuth } from '../auth'
 
 type Form = Omit<Product, 'id' | 'qty_on_hand' | 'sellable_qty' | 'nearest_expiry' | 'units' | 'barcodes'> & {
@@ -20,6 +20,8 @@ export default function Products() {
 
   const save = async (e: FormEvent) => {
     e.preventDefault(); if (!form) return; setErr('')
+    const noPrice = form.units.find(u => !u.price.trim())
+    if (noPrice) return setErr(`Enter a sell price for "${noPrice.name || 'each unit'}" (type 0 only if it is really free)`)
     const body = { ...form, tax_rate_bp: Math.round(parseFloat(form.tax || '0') * 100),
       barcodes: form.barcodes.split(/[,\s]+/).filter(Boolean),
       units: form.units.map(u => ({ id: u.id, name: u.name, factor: +u.factor, sell_price_fils: toFils(u.price) })) }
@@ -45,7 +47,7 @@ export default function Products() {
           <label>Manufacturer<input value={form.manufacturer} onChange={e => set({ manufacturer: e.target.value })} /></label>
           <label>Category<input value={form.category} onChange={e => set({ category: e.target.value })} /></label>
           <label>Tax % (included in price)<input value={form.tax} onChange={e => set({ tax: e.target.value })} /></label>
-          <label>Reorder level (smallest unit)<input type="number" min={0} value={form.reorder_level} onChange={e => set({ reorder_level: +e.target.value })} /></label>
+          <label>Reorder level (smallest unit)<input type="number" min={0} value={form.reorder_level} onChange={e => set({ reorder_level: whole(e.target.value, 0) })} /></label>
         </div>
         <label>Barcodes (comma separated)<input value={form.barcodes} onChange={e => set({ barcodes: e.target.value })} /></label>
         <h4>Units and prices</h4>

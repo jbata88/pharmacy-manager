@@ -41,13 +41,18 @@ def sellable_batches(db: Session, product_id: int, today: date | None = None) ->
 def allocate_fefo(db: Session, product_id: int, base_qty: int, today: date | None = None) -> list[Allocation]:
     remaining = base_qty
     out: list[Allocation] = []
-    for b in sellable_batches(db, product_id, today):
+    batches = sellable_batches(db, product_id, today)
+    for b in batches:
         take = min(b.qty_on_hand, remaining)
         out.append(Allocation(b, take))
         remaining -= take
         if remaining == 0:
             return out
-    raise HTTPException(409, "Not enough unexpired stock")
+    from .models import Product
+    p = db.get(Product, product_id)
+    have = sum(b.qty_on_hand for b in batches)
+    raise HTTPException(409, f"Not enough stock of {p.name if p else 'this item'}: "
+                             f"{have} {p.base_unit_name if p else ''} left that is not expired, {base_qty} needed")
 
 
 def tax_included(amount_fils: int, rate_bp: int) -> int:

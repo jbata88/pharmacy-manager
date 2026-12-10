@@ -9,10 +9,10 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from .backup import daily_backup
-from .db import Base, SessionLocal, engine
+from .db import Base, SessionLocal, add_missing_columns, engine
 from .models import User
 from .routers import auth, backup, days, years, reports, products, purchases, sales, stock, suppliers
-from .security import admin_user, audit, current_user, hash_password
+from .security import admin_user, audit, current_user, hash_password, signed_in_user
 from fastapi import Depends
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -20,6 +20,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    add_missing_columns(engine)
     with SessionLocal() as db:
         if not db.scalar(select(User).limit(1)):
             # First run: one admin account that must change its password at first sign-in.
@@ -47,7 +48,7 @@ def health():
 
 
 @app.post("/api/shutdown")
-def shutdown(user: User = Depends(current_user)):
+def shutdown(user: User = Depends(signed_in_user)):
     """Stop the app (there is no console window to close). Data is already saved."""
     import threading
     with SessionLocal() as db:
@@ -62,7 +63,7 @@ if STATIC_DIR.exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        f = STATIC_DIR / path
-        if path and f.is_file():
+        f = (STATIC_DIR / path).resolve()
+        if path and f.is_file() and f.is_relative_to(STATIC_DIR.resolve()):
             return FileResponse(f)
         return FileResponse(STATIC_DIR / "index.html")

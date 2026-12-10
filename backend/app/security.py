@@ -37,13 +37,20 @@ def create_session(db: Session, user: User) -> str:
     return token
 
 
-def current_user(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> User:
+def signed_in_user(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> User:
+    """Any valid session, even one that still has to change its password."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Not signed in")
     sess = db.get(UserSession, authorization.removeprefix("Bearer ").strip())
     if not sess or sess.expires_at < datetime.now() or not sess.user.active:
         raise HTTPException(401, "Session expired, please sign in again")
     return sess.user
+
+
+def current_user(user: User = Depends(signed_in_user)) -> User:
+    if user.must_change_password:
+        raise HTTPException(403, "Please change your password first")
+    return user
 
 
 def admin_user(user: User = Depends(current_user)) -> User:

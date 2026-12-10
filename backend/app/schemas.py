@@ -210,6 +210,7 @@ class SaleLineOut(ORM):
     unit_price_fils: int
     line_total_fils: int
     tax_fils: int
+    matched: bool = False  # true when a sales-history search matched this line's item
 
 
 class SaleOut(ORM):
