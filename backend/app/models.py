@@ -239,3 +239,20 @@ class Setting(Base):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(50), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
+
+
+class YearClosing(Base):
+    """Year-end record. A closed year refuses new sales, purchases, voids and day reopening."""
+
+    __tablename__ = "year_closings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(10), default="closed")  # closed | reopened
+    closed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    closed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    summary_json: Mapped[str] = mapped_column(Text, default="{}")  # totals, months, stock at year end
+    backup_path: Mapped[str] = mapped_column(String(500), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    reopened_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reopened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closer: Mapped[User] = relationship(foreign_keys=[closed_by])

@@ -91,6 +91,9 @@ def reopen_day(day: date, admin: User = Depends(admin_user), db: Session = Depen
     c = db.scalar(select(DayClosing).where(DayClosing.business_date == day))
     if not c or c.status != "closed":
         raise HTTPException(404, f"{day} is not closed")
+    from ..days import is_year_closed
+    if is_year_closed(db, day.year):
+        raise HTTPException(423, f"The year {day.year} is closed. Reopen the year first.")
     c.status, c.reopened_by, c.reopened_at = "reopened", admin.id, datetime.now()
     audit(db, admin, "reopen_day", "day", c.id, str(day))
     db.commit()

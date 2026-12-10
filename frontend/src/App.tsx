@@ -14,6 +14,7 @@ import Users from './pages/Users'
 import Dashboard from './pages/Dashboard'
 import CloseDay from './pages/CloseDay'
 import Backup from './pages/Backup'
+import CloseYear from './pages/CloseYear'
 
 export default function App() {
   const { user, loading, logout } = useAuth()
@@ -46,6 +47,7 @@ export default function App() {
         <NavLink to="/products">Products</NavLink>
         <NavLink to="/suppliers">Suppliers</NavLink>
         <NavLink to="/close-day">Close day</NavLink>
+        {admin && <NavLink to="/close-year">Close year</NavLink>}
         {admin && <NavLink to="/users">Users</NavLink>}
         {admin && <NavLink to="/backup">Backup</NavLink>}
         <div className="spacer" />
@@ -65,6 +67,7 @@ export default function App() {
           <Route path="/suppliers" element={<Suppliers />} />
           <Route path="/users" element={admin ? <Users /> : <Navigate to="/" />} />
           <Route path="/close-day" element={<CloseDay />} />
+          <Route path="/close-year" element={admin ? <CloseYear /> : <Navigate to="/" />} />
           <Route path="/backup" element={admin ? <Backup /> : <Navigate to="/" />} />
           <Route path="/password" element={<ChangePassword />} />
           <Route path="*" element={<Navigate to="/" />} />

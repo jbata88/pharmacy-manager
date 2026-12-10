@@ -11,7 +11,7 @@ from sqlalchemy import select
 from .backup import daily_backup
 from .db import Base, SessionLocal, engine
 from .models import User
-from .routers import auth, backup, days, products, purchases, sales, stock, suppliers
+from .routers import auth, backup, days, years, products, purchases, sales, stock, suppliers
 from .security import admin_user, audit, current_user, hash_password
 from fastapi import Depends
 
@@ -37,7 +37,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Pharmacy Manager", lifespan=lifespan)
-for r in (auth, suppliers, products, stock, purchases, sales, days, backup):
+for r in (auth, suppliers, products, stock, purchases, sales, days, backup, years):
     app.include_router(r.router)
 
 

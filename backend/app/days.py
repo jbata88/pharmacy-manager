@@ -13,14 +13,23 @@ def is_closed(db: Session, day: date) -> bool:
                                                  DayClosing.status == "closed")) is not None
 
 
+def is_year_closed(db: Session, year: int) -> bool:
+    from .models import YearClosing
+    return db.scalar(select(YearClosing.id).where(YearClosing.year == year,
+                                                  YearClosing.status == "closed")) is not None
+
+
 def require_open(db: Session, day: date | None = None) -> None:
     day = day or date.today()
+    if is_year_closed(db, day.year):
+        raise HTTPException(423, f"The year {day.year} is closed. An admin can reopen it from Close year.")
     if is_closed(db, day):
         raise HTTPException(423, f"The day {day} is closed. An admin can reopen it from Close day.")
 
 
-def summarize(db: Session, day: date) -> dict:
-    start, end = datetime.combine(day, time.min), datetime.combine(day, time.max)
+def summarize(db: Session, day: date, last_day: date | None = None) -> dict:
+    """Totals for one day, or for day..last_day inclusive."""
+    start, end = datetime.combine(day, time.min), datetime.combine(last_day or day, time.max)
     in_day = (Sale.created_at >= start, Sale.created_at <= end)
     done = (*in_day, Sale.status == "completed")
     count, total, tax = db.execute(select(func.count(Sale.id), func.coalesce(func.sum(Sale.total_fils), 0),

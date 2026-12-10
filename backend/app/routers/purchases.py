@@ -32,6 +32,9 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
     if not db.get(Supplier, body.supplier_id):
         raise HTTPException(404, "Supplier not found")
     require_open(db)
+    from ..days import is_year_closed
+    if is_year_closed(db, body.invoice_date.year):
+        raise HTTPException(423, f"The year {body.invoice_date.year} is closed; this invoice date cannot be used.")
     today = date.today()
     inv = PurchaseInvoice(supplier_id=body.supplier_id, invoice_no=body.invoice_no.strip(),
                           invoice_date=body.invoice_date, notes=body.notes, user_id=user.id)
