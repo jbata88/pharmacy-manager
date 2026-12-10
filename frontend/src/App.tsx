@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react'
+import { api } from './api'
+import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { useAuth } from './auth'
+import Login from './pages/Login'
+import ChangePassword from './pages/ChangePassword'
+import SalePage from './pages/Sale'
+import Products from './pages/Products'
+import Purchases from './pages/Purchases'
+import Stock from './pages/Stock'
+import SalesHistory from './pages/SalesHistory'
+import Suppliers from './pages/Suppliers'
+import Users from './pages/Users'
+import Dashboard from './pages/Dashboard'
+import CloseDay from './pages/CloseDay'
+import Backup from './pages/Backup'
+import CloseYear from './pages/CloseYear'
+import Reports from './pages/Reports'
+
+export default function App() {
+  const { user, loading, logout } = useAuth()
+  const navigate = useNavigate()
+  const [stopped, setStopped] = useState(false)
+  const shutdown = async () => {
+    if (!window.confirm('Shut down Pharmacy Manager? Everything is already saved. Remember to close the day first.')) return
+    try { await api('/shutdown', { method: 'POST' }) } catch { /* the server may stop before answering */ }
+    setStopped(true)
+  }
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'F2') { e.preventDefault(); navigate('/sale') } }
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
+  }, [navigate])
+  if (stopped) return <div className="center"><div className="card narrow"><h2>Pharmacy Manager is shut down</h2>
+    <p>You can close this browser tab. To start again, double-click the Pharmacy Manager shortcut on your desktop.</p></div></div>
+  if (loading) return <div className="center">Loading…</div>
+  if (!user) return <Login />
+  if (user.must_change_password) return <ChangePassword forced />
+  const admin = user.role === 'admin'
+  return (
+    <div className="layout">
+      <nav className="sidebar">
+        <div className="brand">Pharmacy Manager</div>
+        <NavLink to="/" end>Dashboard</NavLink>
+        <NavLink to="/sale">New sale <kbd>F2</kbd></NavLink>
+        <NavLink to="/sales">Sales history</NavLink>
+        <NavLink to="/purchases">Purchases</NavLink>
+        <NavLink to="/stock">Stock &amp; expiry</NavLink>
+        <NavLink to="/products">Products</NavLink>
+        <NavLink to="/suppliers">Suppliers</NavLink>
+        <NavLink to="/reports">Reports</NavLink>
+        <NavLink to="/close-day">Close day</NavLink>
+        {admin && <NavLink to="/close-year">Close year</NavLink>}
+        {admin && <NavLink to="/users">Users</NavLink>}
+        {admin && <NavLink to="/backup">Backup</NavLink>}
+        <div className="spacer" />
+        <div className="who">{user.full_name || user.username} <span className="tag">{user.role}</span></div>
+        <NavLink to="/password">Change password</NavLink>
+        <button className="link" onClick={logout}>Sign out</button>
+        <button className="link" onClick={shutdown}>Shut down app</button>
+      </nav>
+      <main>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/sale" element={<SalePage />} />
+          <Route path="/sales" element={<SalesHistory />} />
+          <Route path="/purchases" element={<Purchases />} />
+          <Route path="/stock" element={<Stock />} />
+          <Route path="/products" element={<Products />} />
+          <Route path="/suppliers" element={<Suppliers />} />
+          <Route path="/reports" element={<Reports />} />
+          <Route path="/users" element={admin ? <Users /> : <Navigate to="/" />} />
+          <Route path="/close-day" element={<CloseDay />} />
+          <Route path="/close-year" element={admin ? <CloseYear /> : <Navigate to="/" />} />
+          <Route path="/backup" element={admin ? <Backup /> : <Navigate to="/" />} />
+          <Route path="/password" element={<ChangePassword />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </main>
+    </div>
+  )
+}

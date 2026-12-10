@@ -1,0 +1,48 @@
+# Pharmacy Manager
+
+Offline pharmacy management for a single Windows laptop: sales, purchases, stock by batch and expiry date, and user logins. All data lives in one local SQLite file; no internet connection is needed.
+
+Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migration and recommendations follow in later phases. See the design proposal for the full plan.
+
+## What works now
+
+- **Sign-in** with two roles. *Admin*: everything, including product prices, users, opening stock and voiding sales. *User*: sales, purchases, stock views, suppliers. First sign-in is `admin` / `admin`, and the app forces a new password.
+- **Products** with trade and scientific name, several barcodes, and pack sizes (for example strip = 1, box = 3) each with its own tax-inclusive shelf price and tax rate.
+- **Purchases**: supplier invoices with batch number, expiry date, quantity, free bonus quantity and cost. Bonus goods lower the recorded cost. Expired goods are refused; goods expiring within 180 days get a warning. The shelf price can be updated from the invoice.
+- **Sales (POS)**: scan or search, choose box or strip, discounts, cash/card/on account. Stock is always taken from the batch that expires first, and expired stock is never sold. Out-of-stock items suggest alternatives with the same scientific name. Only an admin can change a price at the till. `F2` opens a new sale, `F9` completes it.
+- **Stock & expiry**: expired and soon-to-expire batches (30 to 365 days), all batches with cost value, and a reorder list. Admins can enter opening stock.
+- **Sales history** by day with batch detail; admins can void a sale, which returns stock to the same batches.
+- **Close day**: end-of-day totals (cash, credit card, on account, tax, profit, voids, purchases), opening and counted cash with the over/short difference. Once a day is closed, no sales, purchases, voids or stock entries can be made for it; only an admin can reopen it. Past days with sales that were never closed are flagged on the dashboard. Any user can close a day.
+- **Audit log** of price changes, user changes, opening stock, voids, and closing/reopening days.
+- **Close year** (admin): the year's sales (cash, card, on account), discounts, voids, tax, gross profit and purchases, a month-by-month table, and stock value at cost on 31 December with the expired part. A year can be closed once 31 December is closed and every day with sales in that year is closed. Closing saves the figures, keeps a year-end backup outside the 30-day rotation, and locks the year (no sales, voids, back-dated invoices or day reopening). Stock carries over. An admin can reopen a year.
+- **Backup & restore** (admin): download a backup file at any time; automatic backups at the first start of each day and at Close day (last 30 kept), optionally copied to a second folder such as a USB drive or OneDrive; restore from a backup file (the current data is saved as a safety copy first).
+
+## Run on Windows
+
+1. Install Python 3.11 or newer from python.org and tick **Add python.exe to PATH**.
+2. Copy this folder to the laptop and double-click `run.bat`. The first time, a window shows the setup progress for a minute and a **Pharmacy Manager** shortcut is added to your desktop.
+3. From then on, double-click the desktop shortcut (or `run.bat`). The app starts in the background with no black window and opens in your browser at http://127.0.0.1:8000. Opening it again while it is running just opens the browser.
+4. To stop it, use **Shut down app** at the bottom of the menu (close the day first). `stop.bat` also stops it if the browser is closed.
+
+A small "Starting" window with a progress bar shows while the app starts. Data is stored in `%LOCALAPPDATA%\PharmacyManager\pharmacy.db`, with backups in the `backups` folder next to it. If the app does not open, send `launcher.log` from that folder. Copy that folder to a USB drive or cloud folder regularly.
+
+## Design notes
+
+- Money is stored as whole fils (1 JOD = 1000 fils). Shelf prices include tax; the tax part of each sale line is worked out from the product's rate.
+- Stock is stored in each product's smallest unit. It never changes without a row in `stock_movements`; `batches.qty_on_hand` is a running total kept in the same transaction.
+- `products.legacy_id` is reserved for the Falcon migration.
+
+## Development
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
+cd backend && ../.venv/bin/pytest            # backend tests
+../.venv/bin/uvicorn app.main:app --reload   # API on :8000
+
+cd frontend && npm install && npm run dev    # UI on :5173, proxies /api to :8000
+npm run build                                # writes the UI into backend/app/static
+```
+
+The built UI in `backend/app/static` is committed so the laptop only needs Python.
+
+Settings (environment variables): `PHARMACY_DATA_DIR`, `PHARMACY_DB_URL`, `PHARMACY_BACKUP_DIR`, `PHARMACY_SESSION_HOURS` (default 12), `PHARMACY_NEAR_EXPIRY_DAYS` (default 90), `PHARMACY_ADMIN_PASSWORD` (first run only).
