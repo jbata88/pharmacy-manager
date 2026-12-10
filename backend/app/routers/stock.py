@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 
 from .. import config
 from ..days import require_open
@@ -83,6 +84,30 @@ def opening_stock(body: OpeningStockIn, admin: User = Depends(admin_user), db: S
         db.flush()
     move(db, b, body.base_qty, "opening", user_id=admin.id, note=body.note)
     audit(db, admin, "opening_stock", "batch", b.id, f"+{body.base_qty}")
+    db.commit()
+    db.refresh(b)
+    return batch_out(b, date.today())
+
+
+class WriteOffIn(BaseModel):
+    batch_id: int
+    base_qty: int = Field(gt=0)
+    reason: str = Field(pattern="^(expired|damaged|lost|recalled|other)$")
+    note: str = ""
+
+
+@router.post("/write-off", response_model=BatchOut)
+def write_off(body: WriteOffIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Remove expired, damaged or lost stock from a batch. The cost value is recorded as a loss."""
+    require_open(db)
+    b = db.get(Batch, body.batch_id)
+    if not b:
+        raise HTTPException(404, "Batch not found")
+    if body.base_qty > b.qty_on_hand:
+        raise HTTPException(400, f"Only {b.qty_on_hand} in this batch")
+    note = body.reason + (f": {body.note.strip()}" if body.note.strip() else "")
+    move(db, b, -body.base_qty, "write_off", ref_type="write_off", user_id=admin.id, note=note[:200])
+    audit(db, admin, "write_off", "batch", b.id, f"-{body.base_qty} {note} value {body.base_qty * b.cost_per_base_fils}")
     db.commit()
     db.refresh(b)
     return batch_out(b, date.today())

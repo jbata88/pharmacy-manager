@@ -76,3 +76,26 @@ input.big-qty { font-size: 17px; font-weight: 600; width: 80px; border: 2px soli
 mark { background: #fff1a8; padding: 0 2px; border-radius: 2px; }
 code { background: #eef2f4; padding: 1px 5px; border-radius: 4px; font-size: 13px; word-break: break-all; }
 tfoot th { border-top: 2px solid var(--line); color: var(--text); font-size: 14px; text-transform: none; }
+
+/* dialogs */
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal { width: min(480px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+.modal label { display: flex; flex-direction: column; gap: 4px; }
+
+/* reports */
+.report-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.report-list h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 12px; letter-spacing: .04em; }
+.report-list button { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
+.report-list p.small { margin: 0 0 8px; }
+.report-table { margin-bottom: 24px; }
+.report-table h3 { margin: 16px 0 6px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.notes { color: var(--muted); font-size: 13px; }
+@media print {
+  .sidebar, .no-print { display: none !important; }
+  main { padding: 0 !important; }
+  .layout { display: block !important; }
+  table { font-size: 11px; }
+}
+.scroll-x { overflow-x: auto; }

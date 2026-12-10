@@ -16,6 +16,17 @@ export default function Stock() {
     else api<Batch[]>(tab === 'expiring' ? `/stock/expiring?days=${days}` : '/stock/batches').then(setBatches)
   }
   useEffect(load, [tab, days])
+  const [wo, setWo] = useState<Batch | null>(null); const [woF, setWoF] = useState({ qty: 1, reason: 'expired', note: '' })
+  const [woErr, setWoErr] = useState('')
+  const isAdmin = user?.role === 'admin'
+  const openWo = (b: Batch) => { setWo(b); setWoErr(''); setWoF({ qty: b.qty_on_hand, reason: b.days_to_expiry !== null && b.days_to_expiry < 0 ? 'expired' : 'damaged', note: '' }) }
+  const saveWo = async (e: FormEvent) => {
+    e.preventDefault(); if (!wo) return; setWoErr('')
+    try {
+      await api('/stock/write-off', { body: { batch_id: wo.id, base_qty: woF.qty, reason: woF.reason, note: woF.note } })
+      setMsg(`Wrote off ${woF.qty} of ${wo.product_name} (batch ${wo.batch_no || '—'}), value ${jod(woF.qty * wo.cost_per_base_fils)} JOD`); setWo(null); load()
+    } catch (x) { setWoErr((x as Error).message) }
+  }
   const value = batches.reduce((s, b) => s + b.qty_on_hand * b.cost_per_base_fils, 0)
 
   const saveOpening = async (e: FormEvent) => {
@@ -46,17 +57,30 @@ export default function Stock() {
         </form>}
         {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
       </details>}
+      {msg && !opening && <div className="ok">{msg}</div>}
+      {wo && <div className="modal-bg" onClick={() => setWo(null)}><form className="card modal" onClick={e => e.stopPropagation()} onSubmit={saveWo}>
+        <h3>Write off stock</h3>
+        <p><b>{wo.product_name}</b> · batch {wo.batch_no || '—'} · expiry {wo.expiry_date ?? 'unknown'} · {wo.qty_on_hand} in stock</p>
+        <label>Quantity ({wo.qty_on_hand} max)<input type="number" min={1} max={wo.qty_on_hand} value={woF.qty} autoFocus onChange={e => setWoF({ ...woF, qty: +e.target.value })} /></label>
+        <label>Reason<select value={woF.reason} onChange={e => setWoF({ ...woF, reason: e.target.value })}>
+          {['expired', 'damaged', 'lost', 'recalled', 'other'].map(r => <option key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</option>)}</select></label>
+        <label>Note (optional)<input value={woF.note} onChange={e => setWoF({ ...woF, note: e.target.value })} /></label>
+        <p className="muted">Value lost at cost: <b>{jod(woF.qty * wo.cost_per_base_fils)} JOD</b>. This removes the stock and shows in the Write-off log report.</p>
+        {woErr && <div className="error">{woErr}</div>}
+        <div className="row"><button className="primary">Write off</button><button type="button" onClick={() => setWo(null)}>Cancel</button></div>
+      </form></div>}
       {tab === 'expiring' && <div className="row">Show batches expiring within
         <select value={days} onChange={e => setDays(+e.target.value)}>{[30, 60, 90, 180, 365].map(d => <option key={d} value={d}>{d} days</option>)}</select>
         (expired batches are always shown, in red)</div>}
       {tab !== 'low' ? <>
         <p className="muted">{batches.length} batches · cost value {jod(value)} JOD</p>
-        <table><thead><tr><th>Product</th><th>Batch</th><th>Expiry</th><th className="num">Days left</th><th className="num">Qty</th><th className="num">Cost value (JOD)</th></tr></thead>
+        <table><thead><tr><th>Product</th><th>Batch</th><th>Expiry</th><th className="num">Days left</th><th className="num">Qty</th><th className="num">Cost value (JOD)</th>{isAdmin && <th></th>}</tr></thead>
           <tbody>{batches.map(b => {
             const d = b.days_to_expiry
             return <tr key={b.id} className={d !== null && d < 0 ? 'bad' : d !== null && d <= 90 ? 'warn' : ''}>
               <td>{b.product_name}</td><td>{b.batch_no || '—'}</td><td>{b.expiry_date ?? 'unknown'}</td><td className="num">{d ?? '—'}</td>
-              <td className="num">{b.qty_on_hand}</td><td className="num">{jod(b.qty_on_hand * b.cost_per_base_fils)}</td></tr>
+              <td className="num">{b.qty_on_hand}</td><td className="num">{jod(b.qty_on_hand * b.cost_per_base_fils)}</td>
+              {isAdmin && <td>{b.qty_on_hand > 0 && <button className="small" onClick={() => openWo(b)}>Write off</button>}</td>}</tr>
           })}</tbody></table>
       </> : <table><thead><tr><th>Product</th><th className="num">Unexpired stock</th><th className="num">Reorder level</th></tr></thead>
         <tbody>{low.map(l => <tr key={l.product_id}><td>{l.name}</td><td className="num">{l.qty_on_hand} {l.base_unit_name}</td><td className="num">{l.reorder_level}</td></tr>)}</tbody></table>}
