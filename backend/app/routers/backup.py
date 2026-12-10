@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
 from .. import config
-from ..backup import backup_now, get_extra_dir, list_backups, restore_from, snapshot_to_temp, validate_backup
-from ..db import get_db
+from ..backup import backup_now, safety_copy, wipe_data, get_extra_dir, list_backups, restore_from, snapshot_to_temp, validate_backup
+from ..db import SessionLocal, get_db
 from ..models import Setting, User
-from ..security import admin_user, audit
+from ..security import admin_user, audit, verify_password
 
 router = APIRouter(prefix="/api/backup", tags=["backup"])
 MAX_UPLOAD = 2 * 1024 ** 3
@@ -81,3 +81,30 @@ async def restore(request: Request, admin: User = Depends(admin_user)):
             raise HTTPException(400, str(e))
         safety = restore_from(path)
     return {"ok": True, "safety_copy": safety}
+
+
+class ResetIn(BaseModel):
+    confirm: str
+    password: str
+    remove_other_users: bool = False
+
+
+RESET_WORDS = "DELETE ALL DATA"
+
+
+@router.post("/reset")
+def reset_all(body: ResetIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Start with an empty database: products, stock, suppliers, sales, purchases, closings and the
+    activity log are removed. A full copy is saved first so this can be undone with Restore."""
+    if body.confirm.strip().upper() != RESET_WORDS:
+        raise HTTPException(400, f'Type {RESET_WORDS} to confirm')
+    if not verify_password(body.password, admin.password_hash):
+        raise HTTPException(400, "Your password is wrong")
+    admin_id = admin.id
+    db.close()
+    saved = safety_copy("before-reset")
+    wipe_data(admin_id, body.remove_other_users)
+    with SessionLocal() as s2:
+        audit(s2, s2.get(User, admin_id), "reset_all_data", detail=f"safety copy {saved}")
+        s2.commit()
+    return {"ok": True, "safety_copy": saved}

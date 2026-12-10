@@ -120,3 +120,33 @@ def restore_from(path: Path) -> str:
     from .main import init_db  # an older backup may lack newer tables or columns
     init_db()
     return str(safety)
+
+
+def safety_copy(prefix: str) -> str:
+    """A one-off copy of the live database kept in the backups folder (not rotated)."""
+    src = db_path()
+    folder = Path(config.BACKUP_DIR)
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / f"{prefix}-{datetime.now():%Y-%m-%d-%H%M%S}.db"
+    _copy_db(src, dest)
+    return str(dest)
+
+
+def wipe_data(keep_user_id: int, remove_other_users: bool) -> None:
+    """Delete all business data. Keeps settings and user accounts (or only `keep_user_id`)."""
+    from sqlalchemy import text
+    from .db import Base, engine
+    keep = {"users", "settings", "user_sessions"}
+    with engine.begin() as c:
+        for t in reversed(Base.metadata.sorted_tables):
+            if t.name not in keep:
+                c.execute(t.delete())
+        if remove_other_users:
+            c.execute(text("DELETE FROM user_sessions WHERE user_id != :u"), {"u": keep_user_id})
+            c.execute(text("DELETE FROM users WHERE id != :u"), {"u": keep_user_id})
+        try:
+            c.execute(text("DELETE FROM sqlite_sequence"))  # numbering starts again at 1 (if used)
+        except Exception:
+            pass
+    with engine.connect() as c:
+        c.exec_driver_sql("VACUUM")

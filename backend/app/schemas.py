@@ -56,6 +56,7 @@ class SupplierIn(BaseModel):
 
 class SupplierOut(ORM, SupplierIn):
     id: int
+    invoice_count: int = 0
 
 
 # ---- products ----

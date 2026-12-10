@@ -38,6 +38,13 @@ export default function Backup() {
     window.alert(`Restore finished. Your previous data was kept as ${j.safety_copy}.\n\nPlease sign in again.`)
     setToken(null); window.location.href = '/'
   })
+  const [reset, setReset] = useState({ words: '', password: '', users: false })
+  const startFresh = () => run(async () => {
+    if (!window.confirm('Delete ALL products, stock, suppliers, sales, purchases, closed days and reports data?\n\nA full copy is saved first, so it can be brought back with Restore.')) return
+    const r = await api<{ safety_copy: string }>('/backup/reset', { body: { confirm: reset.words, password: reset.password, remove_other_users: reset.users } })
+    window.alert(`All data was cleared. The old data was saved as:\n${r.safety_copy}\n\nTo bring it back, use Restore with that file.`)
+    setReset({ words: '', password: '', users: false }); window.location.href = '/'
+  })
   const kb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`
 
   return (
@@ -66,6 +73,17 @@ export default function Backup() {
         <h3>Restore from a backup</h3>
         <p>Use this on a new laptop, or to go back to an earlier day. <b>All current data is replaced</b> by the backup; a safety copy of the current data is saved first.</p>
         <div className="row"><input ref={file} type="file" accept=".db" /><button disabled={busy} onClick={restore}>Restore this backup</button></div>
+      </section>
+      <section className="card danger-zone">
+        <h3>Start fresh (empty all data)</h3>
+        <p>Removes every product, batch and stock record, supplier, sale, purchase, write-off, closed day and closed year, and the activity log.
+          User accounts and settings are kept. <b>A full copy is saved first</b> (in the backups folder above, named <code>before-reset-…</code>), so it can be undone with Restore.</p>
+        <div className="row">
+          <label>Type <b>DELETE ALL DATA</b><input value={reset.words} onChange={e => setReset({ ...reset, words: e.target.value })} /></label>
+          <label>Your password<input type="password" value={reset.password} onChange={e => setReset({ ...reset, password: e.target.value })} /></label>
+          <label className="check"><input type="checkbox" checked={reset.users} onChange={e => setReset({ ...reset, users: e.target.checked })} /> Also remove all other user accounts</label>
+          <button className="danger" disabled={busy || reset.words.trim().toUpperCase() !== 'DELETE ALL DATA' || !reset.password} onClick={startFresh}>Empty all data</button>
+        </div>
       </section>
       <p className="muted small">Live data file: <code>{info?.data_dir}\pharmacy.db</code></p>
     </div>

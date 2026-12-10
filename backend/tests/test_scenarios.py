@@ -505,3 +505,64 @@ def test_history_search_marks_the_matching_lines(client, admin, setup):
     for q in ("paracetamol", "6291100000011", "panadol"):
         lines = client.get(f"/api/sales?q={q}", headers=admin).json()[0]["lines"]
         assert {l["product_name"]: l["matched"] for l in lines} == {"Panadol 500mg": True, "Other": False}, q
+
+
+def test_suppliers_edit_delete_and_deactivate(client, admin, setup):
+    sid = setup["supplier"]["id"]
+    new = client.post("/api/suppliers", headers=admin, json={"name": "Unused Co"}).json()
+    assert client.post("/api/suppliers", headers=admin, json={"name": "unused co "}).status_code == 409
+    assert client.put(f"/api/suppliers/{new['id']}", headers=admin, json={"name": "Med Supplies"}).status_code == 409
+    r = client.put(f"/api/suppliers/{new['id']}", headers=admin, json={"name": "Renamed Co", "phone": "0790000000", "notes": "x"})
+    assert r.status_code == 200 and r.json()["phone"] == "0790000000"
+    u = make_user(client, admin)
+    assert client.put(f"/api/suppliers/{new['id']}", headers=u, json={"name": "X"}).status_code == 403
+    assert client.delete(f"/api/suppliers/{new['id']}", headers=u).status_code == 403
+    assert client.delete(f"/api/suppliers/{new['id']}", headers=admin).status_code == 200
+    assert client.delete(f"/api/suppliers/{new['id']}", headers=admin).status_code == 404
+    # a supplier with invoices is kept; it can be deactivated
+    buy(client, admin, setup, "A", FAR, qty=1)
+    r = client.delete(f"/api/suppliers/{sid}", headers=admin)
+    assert r.status_code == 409 and "Deactivate" in r.json()["detail"]
+    lst = client.get("/api/suppliers", headers=admin).json()
+    assert [(s["name"], s["invoice_count"]) for s in lst] == [("Med Supplies", 1)]
+    body = {**{k: lst[0][k] for k in ("name", "phone", "notes")}, "active": False}
+    assert client.put(f"/api/suppliers/{sid}", headers=admin, json=body).json()["active"] is False
+    # renaming keeps the history attached
+    client.put(f"/api/suppliers/{sid}", headers=admin, json={**body, "name": "Med Supplies Ltd"})
+    assert client.get("/api/purchases", headers=admin).json()[0]["supplier_name"] == "Med Supplies Ltd"
+
+
+def test_start_fresh_empties_data_after_a_safety_copy(client, admin, setup, tmp_path):
+    import os
+    buy(client, admin, setup, "A", FAR, qty=1)
+    sell(client, admin, setup, 1)
+    client.post("/api/days/close", headers=admin, json={})
+    make_user(client, admin)
+    assert client.post("/api/backup/reset", headers=admin, json={"confirm": "yes", "password": "admin"}).status_code == 400
+    assert client.post("/api/backup/reset", headers=admin, json={"confirm": "DELETE ALL DATA", "password": "bad"}).status_code == 400
+    u = login(client, "sara", "pass123")
+    assert client.post("/api/backup/reset", headers=u, json={"confirm": "DELETE ALL DATA", "password": "pass123"}).status_code == 403
+    r = client.post("/api/backup/reset", headers=admin, json={"confirm": "delete all data", "password": "admin"})
+    assert r.status_code == 200, r.text
+    assert os.path.exists(r.json()["safety_copy"])
+    for path in ("/api/products", "/api/suppliers", "/api/sales", "/api/purchases", "/api/stock/batches", "/api/days"):
+        assert client.get(path, headers=admin).json() == [], path
+    assert client.get("/api/days/status", headers=admin).json()["today_closed"] is False
+    assert len(client.get("/api/users", headers=admin).json()) == 2  # accounts kept by default
+    assert client.get("/api/auth/me", headers=u).status_code == 200
+    # numbering starts again
+    sup = client.post("/api/suppliers", headers=admin, json={"name": "First"}).json()
+    assert sup["id"] == 1
+    # and the safety copy brings everything back
+    raw = open(r.json()["safety_copy"], "rb").read()
+    assert client.post("/api/backup/restore", headers=admin, content=raw).status_code == 200
+    h = login(client)
+    assert len(client.get("/api/sales", headers=h).json()) == 1
+
+
+def test_start_fresh_can_remove_other_users(client, admin, setup):
+    u = make_user(client, admin)
+    r = client.post("/api/backup/reset", headers=admin, json={"confirm": "DELETE ALL DATA", "password": "admin", "remove_other_users": True})
+    assert r.status_code == 200
+    assert [x["username"] for x in client.get("/api/users", headers=admin).json()] == ["admin"]
+    assert client.get("/api/auth/me", headers=u).status_code == 401

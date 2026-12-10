@@ -12,18 +12,21 @@ export default function SalePage() {
   const [lines, setLines] = useState<Line[]>([]); const [payment, setPayment] = useState('cash')
   const [customer, setCustomer] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState<Sale | null>(null)
   const [alts, setAlts] = useState<Product[]>([])
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLInputElement>(null)  // item name box
+  const barcodeBox = useRef<HTMLInputElement>(null)
+  const [code, setCode] = useState(''); const lastBox = useRef<'barcode' | 'name'>('barcode')
+  const refocus = () => (lastBox.current === 'barcode' ? barcodeBox : input).current?.focus()
 
   const [dayClosed, setDayClosed] = useState(false)
-  useEffect(() => { input.current?.focus(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
+  useEffect(() => { barcodeBox.current?.focus(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
   const [open, setOpen] = useState(false); const [searched, setSearched] = useState<string | null>(null)
   useEffect(() => {
-    if (!open) return
-    // Empty box: list what is in stock. Typing: search every active product (out-of-stock ones show alternatives).
-    const url = q.trim() ? `/products?q=${encodeURIComponent(q.trim())}&limit=20` : '/products?in_stock=true&limit=30'
-    const t = setTimeout(() => api<Product[]>(url).then(r => { setResults(r); setSel(0); setSearched(q.trim()) }), 150)
+    // The list stays closed until something is typed; then it shows matching items (out-of-stock ones offer alternatives).
+    if (!q.trim()) { setResults([]); setSearched(null); return }
+    const t = setTimeout(() => api<Product[]>(`/products?q=${encodeURIComponent(q.trim())}&limit=20`)
+      .then(r => { setResults(r); setSel(0); setSearched(q.trim()) }), 150)
     return () => clearTimeout(t)
-  }, [q, open])
+  }, [q])
 
   const add = async (p: Product) => {
     setErr(''); setDone(null); setAlts([]); setOpen(false)
@@ -39,7 +42,15 @@ export default function SalePage() {
       })
       if (p.prescription_only) setErr(`${p.name} is prescription-only: check the prescription`)
     }
-    input.current?.focus()
+    refocus()
+  }
+
+  const scan = async () => {
+    const c = code.trim(); if (!c) return
+    setCode('')  // clear first so a fast second scan is not overwritten
+    try { await add(await api<Product>(`/products/barcode/${encodeURIComponent(c)}`)) } catch (x) {
+      if (x instanceof ApiError && x.status === 404) { setErr(`No item has the barcode ${c}. Try the Item name box.`); barcodeBox.current?.focus() } else throw x
+    }
   }
 
   const onKey = async (e: KeyboardEvent<HTMLInputElement>) => {
@@ -47,13 +58,8 @@ export default function SalePage() {
     if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(s - 1, 0)) }
     if (e.key === 'Enter' && q.trim()) {
       e.preventDefault()
-      // Clear the box first so a fast second scan is not overwritten.
-      const code = q.trim(); const picked = results[sel]
-      setQ(''); setResults([])
-      try { return add(await api<Product>(`/products/barcode/${encodeURIComponent(code)}`)) } catch (x) {
-        if (!(x instanceof ApiError && x.status === 404)) throw x
-      }
-      if (picked) add(picked); else setErr(`Nothing found for "${code}"`)
+      const picked = results[sel]
+      if (picked) { setQ(''); setResults([]); add(picked) } else if (searched === q.trim()) setErr(`No item matches "${q.trim()}"`)
     }
   }
 
@@ -72,7 +78,7 @@ export default function SalePage() {
         payment_method: payment, customer_name: customer,
         lines: lines.map(l => ({ product_id: l.product.id, unit_id: l.unitId, qty: l.qty, discount_fils: toFils(l.discount),
           unit_price_fils: l.price !== '' ? toFils(l.price) : undefined })) } })
-      setDone(s); setLines([]); setCustomer(''); setPayment('cash'); input.current?.focus()
+      setDone(s); setLines([]); setCustomer(''); setPayment('cash'); refocus()
     } catch (x) { setErr((x as Error).message) }
   }
 
@@ -84,20 +90,32 @@ export default function SalePage() {
   return (
     <div className="sale">
       <h2>New sale</h2>
-      <div className="search">
-        <span className="search-icon" aria-hidden>&#128269;</span>
-        <input ref={input} className="with-icon" placeholder="Click to see items in stock, type a name or scientific name, or scan the barcode" value={q}
-          onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
-          onChange={e => { setQ(e.target.value); setOpen(true) }} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); onKey(e) }} />
-        {open && <ul className="dropdown">
-          {searched === '' && results.length > 0 && <li className="hint">Items in stock (A to Z). Type to search.</li>}
-          {searched === '' && results.length === 0 && <li className="hint">Nothing is in stock yet. Enter a purchase invoice first, under Purchases.</li>}
-          {!!searched && results.length === 0 && <li className="hint">No item matches "{searched}".</li>}
-          {results.map((p, i) =>
-          <li key={p.id} className={i === sel ? 'sel' : ''} onMouseDown={() => { setQ(''); setResults([]); add(p) }}>
-            <b>{p.name}</b> <span className="muted">{p.generic_name} {p.strength}</span>
-            <span className={`right ${p.sellable_qty > 0 ? '' : 'bad-text'}`}>{p.sellable_qty > 0 ? `in stock: ${p.sellable_qty} ${p.base_unit_name}` : 'out of stock'} · {p.units.map(u => `${u.name} ${jod(u.sell_price_fils)}`).join(' · ')}</span>
-          </li>)}</ul>}
+      <div className="sale-boxes">
+        <div>
+          <span className="box-label">Barcode</span>
+          <div className="search">
+            <span className="search-icon" aria-hidden>&#9783;</span>
+            <input ref={barcodeBox} className="with-icon" placeholder="Scan or type the barcode, then Enter" value={code} inputMode="numeric"
+              onFocus={() => { lastBox.current = 'barcode' }} onChange={e => setCode(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} />
+          </div>
+        </div>
+        <div>
+          <span className="box-label">Item name</span>
+          <div className="search">
+            <span className="search-icon" aria-hidden>&#128269;</span>
+            <input ref={input} className="with-icon" placeholder="Type a trade name or scientific name" value={q}
+              onFocus={() => { lastBox.current = 'name'; setOpen(true) }} onBlur={() => setTimeout(() => setOpen(false), 150)}
+              onChange={e => { setQ(e.target.value); setOpen(true) }} onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); setQ('') } else onKey(e) }} />
+            {open && q.trim() !== '' && searched !== null && <ul className="dropdown">
+              {results.length === 0 && <li className="hint">No item matches "{searched}".</li>}
+              {results.map((p, i) =>
+              <li key={p.id} className={i === sel ? 'sel' : ''} onMouseDown={() => { setQ(''); setResults([]); add(p) }}>
+                <b>{p.name}</b> <span className="muted">{p.generic_name} {p.strength}</span>
+                <span className={`right ${p.sellable_qty > 0 ? '' : 'bad-text'}`}>{p.sellable_qty > 0 ? `in stock: ${p.sellable_qty} ${p.base_unit_name}` : 'out of stock'} · {p.units.map(u => `${u.name} ${jod(u.sell_price_fils)}`).join(' · ')}</span>
+              </li>)}</ul>}
+          </div>
+        </div>
       </div>
       {dayClosed && <div className="error">Today is closed, so no sales can be entered. An admin can reopen it from Close day.</div>}
       {err && <div className="error">{err}</div>}

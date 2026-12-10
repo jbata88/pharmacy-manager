@@ -5,7 +5,7 @@ export type Product = {
   base_unit_name: string; tax_rate_bp: number; reorder_level: number; prescription_only: boolean; active: boolean
   units: Unit[]; barcodes: string[]; qty_on_hand: number; sellable_qty: number; nearest_expiry: string | null
 }
-export type Supplier = { id: number; name: string; phone: string; notes: string; active: boolean }
+export type Supplier = { id: number; name: string; phone: string; notes: string; active: boolean; invoice_count?: number }
 export type Batch = { id: number; product_id: number; product_name: string; batch_no: string; expiry_date: string | null; qty_on_hand: number; cost_per_base_fils: number; days_to_expiry: number | null }
 export type SaleLine = { id: number; product_id: number; product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; base_qty: number; unit_price_fils: number; line_total_fils: number; tax_fils: number; matched?: boolean }
 export type Sale = { id: number; user_name: string; customer_name: string; total_fils: number; discount_fils: number; tax_fils: number; payment_method: string; status: string; created_at: string; lines: SaleLine[] }

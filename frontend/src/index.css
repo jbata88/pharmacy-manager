@@ -99,3 +99,11 @@ tfoot th { border-top: 2px solid var(--line); color: var(--text); font-size: 14p
   table { font-size: 11px; }
 }
 .scroll-x { overflow-x: auto; }
+button.danger { background: #b42318; color: #fff; border-color: #b42318; }
+button.danger:disabled { opacity: .45; }
+.danger-zone { border-color: #f1b5ae; }
+.sale-boxes { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; margin-bottom: 12px; }
+.sale-boxes .box-label { font-size: 13px; color: var(--muted); margin-bottom: 4px; display: block; }
+.sale-boxes .search { margin-bottom: 0; }
+.sale-boxes .search input.with-icon { border-color: var(--line); }
+.sale-boxes .search input.with-icon:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgba(15,118,110,.15); }
