@@ -1,7 +1,8 @@
 """Copy Falcon's data (from its Oracle exp backup) into a Pharmacy Manager database.
 
 What is copied
-- Items -> products (source "falcon", legacy_id "falcon:<item code>"), one unit "box", Falcon's sale price
+- Items -> products (source "falcon", legacy_id "falcon:<item code>"), one unit: "strip" for items named
+  "... 1 SACHET" / "1SH" / "ONE SACH" (Falcon's way of writing a single strip), otherwise "box"; Falcon's sale price
   (tax-inclusive) and tax rate, plus every barcode Falcon knows for the item.
 - Stock on hand -> one opening batch per expiry date, from Falcon's stock-by-expiry table; when that table
   does not cover the whole quantity, the rest takes the expiry of the item's latest purchase.
@@ -36,6 +37,14 @@ SUPPLIER_TYPE = 23
 
 def fils(jod) -> int:
     return int(round((jod or 0) * 1000))
+
+
+# Items Falcon names "... 1 SACHET", "1SH.", "ONE SACH" are sold one strip at a time: their unit is "strip".
+STRIP_NAME = re.compile(r"\b(?:1|ONE)\s*(?:SH|SACH|SACHET|SACHETS|SACHT|SAC)\b", re.I)
+
+
+def unit_for(name: str) -> str:
+    return "strip" if STRIP_NAME.search(name or "") else "box"
 
 
 MAX_PRICE_FILS = 2_000_000  # 2,000 JOD: above this a Falcon price is a typing mistake (e.g. a barcode)
@@ -221,11 +230,11 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
             p = Product(name=name[:200], generic_name=clean(it.get("GenericName"))[:200],
                         strength=clean(it.get("STRENGTH"))[:50], form=clean(it.get("DISPLAYFORM"))[:50],
                         manufacturer=clean(it.get("Manufactorer"))[:150], category=cat[:100],
-                        base_unit_name="box", tax_rate_bp=tax_bp,
+                        base_unit_name=unit_for(name), tax_rate_bp=tax_bp,
                         reorder_level=max(0, int(round(it.get("OrdLvl") or 0))),
                         active=code in active_codes or (it.get("AvalQ") or 0) > 0,
                         legacy_id=legacy, source=SOURCE,
-                        units=[ProductUnit(name="box", factor=1, sell_price_fils=price)])
+                        units=[ProductUnit(name=unit_for(name), factor=1, sell_price_fils=price)])
             db.add(p)
             added += 1
         else:
@@ -252,6 +261,7 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
                        "Products added": added, "Items linked to products already in the app": linked,
                        "Products marked active (stock, or sold/bought since last year)":
                            sum(1 for p in prod_by_code.values() if p.active),
+                       "Sold by strip (name says 1 SACHET / 1SH)": sum(1 for p in prod_by_code.values() if p.base_unit_name == "strip"),
                        "Barcodes added": barcodes_added, "Barcode clashes": barcode_conflicts,
                        "Suppliers": len(sup_by_code)})
 
@@ -340,12 +350,12 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
             "cost_jod": cost / 1000, "price_jod": price / 1000, "note": note})
     db.flush()
     rep.stock = {"Items with stock": len(rep.stock_rows),
-                 "Boxes in Falcon": round(tot["falcon_qty"], 2), "Boxes imported": tot["new_qty"],
+                 "Quantity in Falcon (boxes and strips)": round(tot["falcon_qty"], 2), "Quantity imported (boxes and strips)": tot["new_qty"],
                  "Stock value at last purchase cost in Falcon (JOD)": tot["falcon_cost"] / 1000,
                  "Stock value at batch cost imported (JOD)": tot["new_cost"] / 1000,
                  "Stock value at shelf price in Falcon (JOD)": tot["falcon_retail"] / 1000,
                  "Stock value at shelf price imported (JOD)": tot["new_retail"] / 1000,
-                 "Boxes already past expiry on the stock date": tot["expired_qty"]}
+                 "Quantity already past expiry on the stock date": tot["expired_qty"]}
 
     # ------------------------------------------------------------ history
     if history:

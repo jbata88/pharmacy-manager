@@ -152,7 +152,7 @@ def test_import(client, tmp_path):
         hist = db.scalars(select(LegacyHistory).order_by(LegacyHistory.doc_date)).all()
         assert [(h.kind, h.product_id, h.line_total_fils) for h in hist] == [("purchase", coli.id, 47040), ("sale", pan.id, 3000)]
         assert hist[0].supplier_id == sup.id
-    assert rep.stock["Boxes imported"] == 14
+    assert rep.stock["Quantity imported (boxes and strips)"] == 14
     assert any("negative" in p["problem"] for p in rep.problems)
     assert rep.users == [{"code": "01000", "name": "ADMIN"}]
 
@@ -172,3 +172,12 @@ def test_import_is_repeatable_and_keeps_existing_products(client, admin, tmp_pat
         assert p.name == "Panadol (mine)" and p.units[0].sell_price_fils == 1600
         assert db.scalar(select(func.count()).select_from(Product)) == 4
     assert write_check_sheet(rep, tmp_path / "check.xlsx").exists()
+
+
+def test_strip_unit_names():
+    from app.falcon.importer import unit_for
+    for n in ("MINIRIN 120 MG. 1 SACHET.", "INDOMIN 25MG 10 SA 1SH.", "ALBOTHYL 1SACH", "DRAMAMINE TAB/ONE SH",
+              "LUKAST 4MG   1SACHT", "GLUCOPHAGE 850 MG 1 SACHETS"):
+        assert unit_for(n) == "strip", n
+    for n in ("SALONPAS LS 1 SHEET", "FAWAR FRUIT 6 SACHETS", "ACCU CHECK 1 STRIP.", "PANADOL 500MG 24 TAB", "NUK 1ST CHOICE"):
+        assert unit_for(n) == "box", n

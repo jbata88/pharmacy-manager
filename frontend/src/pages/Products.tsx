@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, jod, toFils, type Product } from '../api'
 import { useAuth } from '../auth'
 import QtyInput from '../components/QtyInput'
+import UnitSelect from '../components/UnitSelect'
 
 type Form = Omit<Product, 'id' | 'qty_on_hand' | 'sellable_qty' | 'nearest_expiry' | 'units' | 'barcodes'> & {
   id?: number; units: { id?: number; name: string; factor: number; price: string }[]; barcodes: string; tax: string
@@ -57,12 +58,12 @@ export default function Products() {
         <p className="muted small">The smallest unit you sell has size 1. Larger packs say how many smallest units they hold, e.g. strip = 1, box = 3.</p>
         <table><thead><tr><th>Unit</th><th>Size</th><th>Sell price (JOD, incl. tax)</th><th /></tr></thead><tbody>
           {form.units.map((u, i) => <tr key={i}>
-            <td><input required value={u.name} onChange={e => set({ units: form.units.map((x, j) => j === i ? { ...x, name: e.target.value } : x) })} /></td>
+            <td><UnitSelect value={u.name} onChange={v => set({ units: form.units.map((x, j) => j === i ? { ...x, name: v } : x) })} /></td>
             <td><QtyInput className="" value={u.factor} onChange={n => set({ units: form.units.map((x, j) => j === i ? { ...x, factor: n } : x) })} /></td>
             <td><input value={u.price} onChange={e => set({ units: form.units.map((x, j) => j === i ? { ...x, price: e.target.value } : x) })} /></td>
             <td>{form.units.length > 1 && <button type="button" className="link" onClick={() => set({ units: form.units.filter((_, j) => j !== i) })}>remove</button>}</td>
           </tr>)}</tbody></table>
-        <button type="button" onClick={() => set({ units: [...form.units, { name: '', factor: 1, price: '' }] })}>Add unit</button>
+        <button type="button" onClick={() => set({ units: [...form.units, { name: form.units.some(u => u.name === 'box') ? 'strip' : 'box', factor: 1, price: '' }] })}>Add unit</button>
         <div className="row">
           <label className="check"><input type="checkbox" checked={form.prescription_only} onChange={e => set({ prescription_only: e.target.checked })} /> Prescription only</label>
           <label className="check"><input type="checkbox" checked={form.active} onChange={e => set({ active: e.target.checked })} /> Active</label>
