@@ -82,6 +82,7 @@ class Report:
     dump_info: dict = field(default_factory=dict)
     year_schema: str = ""
     stock_date: str = ""
+    opening_at: str = ""
     counts: dict = field(default_factory=dict)
     stock: dict = field(default_factory=dict)
     history: list = field(default_factory=list)        # per year and kind: Falcon total vs imported
@@ -168,7 +169,14 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
         items.setdefault(code, r)
     switches = [(clean(r["ItemOCode"]), clean(r["ItemNCode"])) for r in dump.rows(Y, "ITEMSWICH")]
     idx = ItemIndex(items, switches)
-    last_dates = [r["VHFDate"] for r in dump.rows(Y, "Header_S") if r.get("VHFDate")]
+    # If Falcon's year end was already run, the newest year has items (with opening quantities) but no
+    # invoices yet: take dates, purchases and the expiry list from the last year that has invoices.
+    H = Y
+    for y in sorted(years, reverse=True):
+        if any(True for _ in dump.rows(years[y], "Header_S")):
+            H = years[y]
+            break
+    last_dates = [r["VHFDate"] for r in dump.rows(H, "Header_S") if r.get("VHFDate")]
     stock_date = max(last_dates).date() if last_dates else dt.date.today()
     rep.stock_date = stock_date.isoformat()
 
@@ -178,7 +186,7 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
     dealers = {clean(r["AccCode"]): r for r in dump.rows(Y, "Dealer")}
     wanted = {c for c, a in accounts.items() if a.get("TypeNo") == SUPPLIER_TYPE}
     wanted |= {clean(it.get("AccCode")) for it in items.values() if it.get("AccCode")}
-    purchase_headers = [h for h in dump.rows(Y, "Header_S") if h.get("TransKind") in (2, 6)]
+    purchase_headers = [h for h in dump.rows(H, "Header_S") if h.get("TransKind") in (2, 6)]
     wanted |= {clean(h.get("CAccNo")) for h in purchase_headers if h.get("CAccNo")}
     wanted = {c for c in wanted if c in accounts and c not in SYSTEM_ACCOUNTS}
 
@@ -269,17 +277,21 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
     log("Stock and expiry dates...")
     name_count = Counter(clean(it.get("ItemNameA")) for it in items.values())
     by_expiry: dict[str, list[dict]] = defaultdict(list)
-    for r in dump.rows(Y, "QDP_S"):
+    qdp_schema = Y if any((r.get("Qty") or 0) > 0 for r in dump.rows(Y, "QDP_S")) else H
+    for r in dump.rows(qdp_schema, "QDP_S"):
         if (r.get("Qty") or 0) > 0:
             by_expiry[clean(r.get("ItemNameA"))].append(r)
     last_purchase_expiry: dict[str, dt.date] = {}
-    for r in dump.rows(Y, "TransActn_S"):
+    for r in dump.rows(H, "TransActn_S"):
         if r.get("TransKind") == 2 and r.get("ExpDate"):
             k = idx.find(clean(r.get("ItemOCode")), clean(r.get("ItemNCode")), name=clean(r.get("ItemNameA")))
             if k and (k not in last_purchase_expiry or r["VHFDate"].date() >= last_purchase_expiry[k][0]):
                 last_purchase_expiry[k] = (r["VHFDate"].date(), r["ExpDate"].date())
 
-    opened_at = dt.datetime.combine(stock_date, dt.time(23, 59))
+    # Opening stock is dated the first moment after the backup's last day (go-live on 1 Jan: 2027-01-01 00:00),
+    # so it belongs to the new year and not to the year Falcon closed.
+    opened_at = dt.datetime.combine(stock_date + dt.timedelta(days=1), dt.time(0, 0))
+    rep.opening_at = opened_at.isoformat(sep=" ")
     tot = Counter()
     for code, it in items.items():
         on_hand = it.get("AvalQ") or 0
@@ -345,7 +357,7 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
             if exp and exp < stock_date:
                 tot["expired_qty"] += q
         rep.stock_rows.append({
-            "code": code, "name": name, "falcon_qty": on_hand, "imported_qty": qty,
+            "code": code, "name": name, "unit": p.base_unit_name, "falcon_qty": on_hand, "imported_qty": qty,
             "expiries": "; ".join(f"{e or 'none'}: {v[0]}" for e, v in sorted(merged.items(), key=lambda x: (x[0] is None, x[0] or dt.date.max))),
             "cost_jod": cost / 1000, "price_jod": price / 1000, "note": note})
     db.flush()

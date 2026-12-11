@@ -181,3 +181,31 @@ def test_strip_unit_names():
         assert unit_for(n) == "strip", n
     for n in ("SALONPAS LS 1 SHEET", "FAWAR FRUIT 6 SACHETS", "ACCU CHECK 1 STRIP.", "PANADOL 500MG 24 TAB", "NUK 1ST CHOICE"):
         assert unit_for(n) == "box", n
+
+
+def test_go_live_command(tmp_path):
+    """--go-live loads the everyday database once, saves a copy first, dates stock after the backup's last
+    day, and refuses to run again after sales were made."""
+    import os
+    import sqlite3
+    import subprocess
+    import sys
+    dump = make_dump(tmp_path / "BACKUP_Thu.dmp")
+    data = tmp_path / "data"
+    env = {**os.environ, "PHARMACY_DATA_DIR": str(data), "PHARMACY_PORT": "18999"}
+    env.pop("PHARMACY_DB_URL", None)
+    env.pop("PHARMACY_BACKUP_DIR", None)
+    cmd = [sys.executable, "-m", "app.falcon", "--go-live", "--yes", str(dump)]
+    r = subprocess.run(cmd, env=env, capture_output=True, text=True, cwd=os.path.dirname(os.path.dirname(__file__)))
+    assert r.returncode == 0, r.stdout + r.stderr
+    db = sqlite3.connect(data / "pharmacy.db")
+    assert db.execute("select count(*) from products where source='falcon'").fetchone()[0] == 4
+    assert db.execute("select min(created_at) from stock_movements").fetchone()[0].startswith("2026-12-10 00:00")
+    assert db.execute("select count(*) from users").fetchone()[0] == 1
+    assert list((data / "backups").glob("before-falcon-go-live-*.db"))
+    db.execute("insert into sales (user_id, customer_name, total_fils, discount_fils, tax_fils, payment_method, status, created_at)"
+               " values (1, '', 100, 0, 0, 'cash', 'completed', '2027-01-01 09:00:00')")
+    db.commit()
+    db.close()
+    r = subprocess.run(cmd, env=env, capture_output=True, text=True, cwd=os.path.dirname(os.path.dirname(__file__)))
+    assert r.returncode == 2 and "already loaded" in r.stdout

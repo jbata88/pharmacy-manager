@@ -36,8 +36,9 @@ def write_check_sheet(rep: Report, path: Path) -> Path:
     ws.title = "Summary"
     ws["A1"] = "Falcon trial import: check sheet"
     ws["A1"].font = Font(bold=True, size=14)
-    ws["A2"] = (f"Stock as of {rep.stock_date} (last day in the backup). Compare these figures with Falcon's own "
-                "reports for the same day. Nothing here changes your everyday database.")
+    ws["A2"] = (f"Stock as of {rep.stock_date} (last day in the backup), entered as opening stock on {rep.opening_at}. "
+                "Compare these figures with Falcon's own reports for the same day. The 'Stock by item' sheet has a "
+                "column to write the shelf count in.")
     ws["A2"].alignment = Alignment(wrap_text=True)
     row = 4
     for title, data in (("Backup", rep.dump_info), ("What was copied", rep.counts), ("Stock", rep.stock)):
@@ -59,13 +60,15 @@ def write_check_sheet(rep: Report, path: Path) -> Path:
         ws.column_dimensions[col].width = w
 
     ws = wb.create_sheet("Stock by item")
-    _table(ws, ["Falcon code", "Item", "Falcon qty", "Imported qty", "Expiry: qty", "Cost (JOD)", "Shelf price (JOD)", "Note"],
-           [[r["code"], r["name"], r["falcon_qty"], r["imported_qty"], r["expiries"], r["cost_jod"], r["price_jod"], r["note"]]
+    _table(ws, ["Falcon code", "Item", "Unit", "Falcon qty", "Imported qty", "Counted on shelf", "Expiry: qty", "Cost (JOD)",
+                "Shelf price (JOD)", "Note"],
+           [[r["code"], r["name"], r.get("unit", ""), r["falcon_qty"], r["imported_qty"], None, r["expiries"], r["cost_jod"],
+             r["price_jod"], r["note"]]
             for r in sorted(rep.stock_rows, key=lambda r: r["name"])],
-           [18, 44, 11, 12, 46, 11, 15, 60])
+           [18, 44, 8, 11, 12, 15, 46, 11, 15, 60])
     for r in range(2, ws.max_row + 1):
-        if ws.cell(row=r, column=8).value:
-            for c in range(1, 9):
+        if ws.cell(row=r, column=10).value:
+            for c in range(1, 11):
                 ws.cell(row=r, column=c).fill = WARN
 
     ws = wb.create_sheet("To check")
