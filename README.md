@@ -27,6 +27,20 @@ Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migr
 
 A small "Starting" window with a progress bar shows while the app starts. Data is stored in `%LOCALAPPDATA%\PharmacyManager\pharmacy.db`, with backups in the `backups` folder next to it. If the app does not open, send `launcher.log` from that folder. Copy that folder to a USB drive or cloud folder regularly.
 
+## Trial import from Falcon
+
+Falcon's Oracle backup (`BACKUP_*.dmp`, made with Oracle's classic `exp` tool) is read directly; no Oracle software is needed.
+
+1. Put the backup (`.dmp`, or the `.zip` holding it) in this folder. Never commit it: it is ignored by git.
+2. Double-click `import_falcon.bat`. It builds a separate trial copy in `%LOCALAPPDATA%\PharmacyManager\FalconTrial` (starting from empty each time) and opens a check sheet in Excel.
+3. Double-click `run_trial.bat` to open the trial copy at http://127.0.0.1:8001 (first sign-in admin / admin). `stop_trial.bat` stops it. The everyday app and its data are not touched.
+
+**Go-live** (switch-over day): shut the app down, then double-click `golive_falcon.bat`. It loads the newest Falcon backup into the everyday database after saving a full copy of it (`backups\before-falcon-go-live-*.db`). Practice data is cleared, user accounts and settings are kept. Opening stock is dated the day after the backup's last invoice (e.g. 1 Jan 2027 00:00), so it belongs to the new year. It refuses to run again once sales or purchases have been made.
+
+What is copied: items with all their barcodes, shelf prices and tax rates; stock on hand split by expiry date; suppliers (Arabic names kept); every sales, purchase, return and stock voucher line of every year in the backup, as read-only history. Not copied: Falcon user passwords, insurance plans, patients, cheques and accounts.
+
+The check sheet compares Falcon's totals with the import (stock boxes and value, yearly sales and purchase totals) and lists items to look at (stock without an expiry in Falcon's stock-by-expiry list, part boxes, negative stock, prices that look wrong, shared barcodes).
+
 ## Design notes
 
 - Money is stored as whole fils (1 JOD = 1000 fils). Shelf prices include tax; the tax part of each sale line is worked out from the product's rate.

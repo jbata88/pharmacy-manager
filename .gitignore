@@ -8,3 +8,5 @@ node_modules/
 *.db-wal
 *.db-shm
 !backend/app/data/
+*.dmp
+BACKUP_*.zip

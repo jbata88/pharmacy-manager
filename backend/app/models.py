@@ -13,6 +13,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -257,3 +258,31 @@ class YearClosing(Base):
     reopened_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     reopened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closer: Mapped[User] = relationship(foreign_keys=[closed_by])
+
+
+class LegacyHistory(Base):
+    """Invoice lines copied from the old system (Falcon) for reports and reorder advice.
+
+    Kept apart from sales/purchases: these rows never change stock or day totals.
+    kind: sale, sale_return, purchase, purchase_return, stock_in, stock_out.
+    """
+
+    __tablename__ = "legacy_history"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(30), default="falcon")
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    doc_no: Mapped[str] = mapped_column(String(40), default="")
+    doc_date: Mapped[date] = mapped_column(Date, index=True)
+    doc_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True, index=True)
+    item_code: Mapped[str] = mapped_column(String(64), default="")
+    item_name: Mapped[str] = mapped_column(String(200), default="")
+    qty: Mapped[float] = mapped_column(Float, default=0)  # boxes; Falcon allows part boxes
+    bonus_qty: Mapped[float] = mapped_column(Float, default=0)
+    unit_price_fils: Mapped[int] = mapped_column(Integer, default=0)
+    line_total_fils: Mapped[int] = mapped_column(Integer, default=0)  # after discount, tax-inclusive
+    tax_fils: Mapped[int] = mapped_column(Integer, default=0)
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"), nullable=True)
+    payment: Mapped[str] = mapped_column(String(30), default="")
+    user_code: Mapped[str] = mapped_column(String(20), default="")

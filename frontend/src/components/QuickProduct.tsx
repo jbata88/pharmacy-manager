@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, toFils, type Product } from '../api'
+import UnitSelect from './UnitSelect'
 
 /** Short "new product" form used from the purchase invoice. Full details can be edited later in Products. */
 export default function QuickProduct({ initialName, onCreated, onCancel }: { initialName: string; onCreated: (p: Product) => void; onCancel: () => void }) {
@@ -37,11 +38,11 @@ export default function QuickProduct({ initialName, onCreated, onCancel }: { ini
         <label>Barcode<input value={f.barcode} onChange={e => set({ barcode: e.target.value })} /></label>
       </div>
       <div className="row">
-        <label>You buy it by the *<input required className="batch" value={f.big} onChange={e => set({ big: e.target.value })} /></label>
+        <label>You buy it by the *<UnitSelect className="batch" value={f.big} onChange={v => set({ big: v })} /></label>
         <label>Sell price per {f.big || 'pack'} (JOD) *<input required className="money" placeholder="0.000" value={f.bigPrice} onChange={e => set({ bigPrice: e.target.value })} /></label>
         <label>Can you sell part of a {f.big || 'pack'}? How many pieces inside<input className="qty" type="number" min={1} value={f.factor} onChange={e => set({ factor: e.target.value })} /></label>
         {split && <>
-          <label>Piece name<input className="batch" value={f.small} onChange={e => set({ small: e.target.value })} /></label>
+          <label>Piece name<UnitSelect className="batch" value={f.small} onChange={v => set({ small: v })} /></label>
           <label>Sell price per {f.small || 'piece'} (JOD)<input className="money" placeholder="0.000" value={f.smallPrice} onChange={e => set({ smallPrice: e.target.value })} /></label>
         </>}
       </div>
