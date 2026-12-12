@@ -45,9 +45,14 @@ for r in (auth, suppliers, products, catalog, stock, purchases, sales, docs, inq
     app.include_router(r.router)
 
 
+from .version import code_stamp  # noqa: E402
+
+BUILD = code_stamp()  # the program files this server was started from
+
+
 @app.get("/api/health")
 def health():
-    return {"ok": True, "app": "pharmacy-manager"}
+    return {"ok": True, "app": "pharmacy-manager", "build": BUILD, "pid": os.getpid()}
 
 
 @app.post("/api/shutdown")

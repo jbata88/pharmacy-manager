@@ -44,11 +44,15 @@ def setup_logging() -> Path:
 
 
 def probe() -> str:
-    """'ours' if Pharmacy Manager answers, 'other' if something else holds the port, '' if nothing."""
+    """'ours' if Pharmacy Manager answers, 'old' if it answers but runs the files from before an update,
+    'other' if something else holds the port, '' if nothing."""
     try:
         with urllib.request.urlopen(URL + "api/health", timeout=1) as r:
             data = json.load(r)
-            return "ours" if data.get("ok") else "other"
+            if not data.get("ok"):
+                return "other"
+            from app.version import code_stamp
+            return "ours" if data.get("build") == code_stamp() else "old"
     except urllib.error.URLError as e:
         return "" if isinstance(e.reason, (ConnectionRefusedError, TimeoutError, OSError)) else "other"
     except Exception:
@@ -147,6 +151,32 @@ class Splash:
             self.root.mainloop()
 
 
+def stop_old_server() -> bool:
+    """An update was installed while the app was still running: stop the old server so the new files are used."""
+    from app import config
+    pidfile = config.DATA_DIR / "pharmacy.pid"
+    try:
+        pid = int(pidfile.read_text().strip())
+    except Exception:
+        log.warning("Old server is running but there is no pid file")
+        return False
+    log.info("Stopping the old server (pid %s) so the updated program starts", pid)
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/pid", str(pid), "/f"], capture_output=True, creationflags=0x08000000)
+        else:
+            import signal
+            os.kill(pid, signal.SIGTERM)
+    except Exception as e:
+        log.warning("Could not stop pid %s: %s", pid, e)
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        if probe() == "":
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def start_server():
     import uvicorn
     from app.main import app
@@ -177,6 +207,15 @@ def main() -> None:
     def work():
         try:
             state = probe()
+            if state == "old":
+                splash.set("Restarting to use the updated program...")
+                if not stop_old_server():
+                    msg = ("Pharmacy Manager is still running from before the update. Click \"Shut down app\" "
+                           "in its menu (or restart the laptop), then start it again.")
+                    log.error(msg)
+                    splash.fail(msg)
+                    return
+                state = probe()
             if state == "ours":
                 log.info("Already running; opening browser")
                 splash.set("Already running. Opening your browser...")
@@ -193,7 +232,7 @@ def main() -> None:
             server, thread = start_server()
             deadline = time.time() + START_TIMEOUT
             while time.time() < deadline:
-                if probe() == "ours":
+                if probe() in ("ours", "old"):
                     log.info("Server is ready")
                     splash.set("Ready. Opening your browser...")
                     open_browser()

@@ -196,3 +196,13 @@ def test_item_card_fields_price_grid_and_delete(client, admin, setup):
     r = client.delete(f"/api/products/{new['id']}", headers=admin)
     assert r.json()["deleted"] is True
     assert client.get(f"/api/products/{new['id']}", headers=admin).status_code == 404
+
+
+def test_return_search_route_and_build_stamp(client, admin, setup):
+    # /api/docs/returnable must not be taken for /api/docs/{doc_id} (that gave "doc_id: input should be a valid integer")
+    r = client.get("/api/docs/returnable?q=anything&by=name", headers=admin)
+    assert r.status_code == 200 and r.json() == []
+    # the launcher compares this with the files on disk and restarts a server left running from before an update
+    from app.version import code_stamp
+    h = client.get("/api/health").json()
+    assert h["build"] == code_stamp() and h["pid"]
