@@ -18,7 +18,7 @@ def sale_out(s: Sale, matched: set[int] = frozenset()) -> SaleOut:
     return SaleOut(
         id=s.id, user_name=s.user.full_name or s.user.username, customer_name=s.customer_name,
         total_fils=s.total_fils, discount_fils=s.discount_fils, tax_fils=s.tax_fils,
-        payment_method=s.payment_method, status=s.status, created_at=s.created_at,
+        payment_method=s.payment_method, status=s.status, notes=s.notes or "", created_at=s.created_at,
         lines=[SaleLineOut(id=l.id, product_id=l.product_id, product_name=l.product.name, unit_name=l.unit.name,
                            batch_no=l.batch.batch_no, expiry_date=l.batch.expiry_date, base_qty=l.base_qty,
                            unit_price_fils=l.unit_price_fils, line_total_fils=l.line_total_fils,
@@ -28,7 +28,8 @@ def sale_out(s: Sale, matched: set[int] = frozenset()) -> SaleOut:
 @router.post("", response_model=SaleOut)
 def create_sale(body: SaleIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_open(db)
-    sale = Sale(user_id=user.id, payment_method=body.payment_method, customer_name=body.customer_name.strip())
+    sale = Sale(user_id=user.id, payment_method=body.payment_method, customer_name=body.customer_name.strip(),
+                notes=body.notes.strip())
     db.add(sale)
     db.flush()
     total = discount = tax = 0
