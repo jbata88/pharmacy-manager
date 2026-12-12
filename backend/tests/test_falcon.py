@@ -203,6 +203,9 @@ def test_go_live_command(tmp_path):
     assert db.execute("select min(created_at) from stock_movements").fetchone()[0].startswith("2026-12-10 00:00")
     assert db.execute("select count(*) from users").fetchone()[0] == 1
     assert list((data / "backups").glob("before-falcon-go-live-*.db"))
+    from datetime import date
+    fresh = data / "backups" / f"pharmacy-{date.today()}.db"  # backup of the go-live data
+    assert sqlite3.connect(fresh).execute("select count(*) from products where source='falcon'").fetchone()[0] == 4
     db.execute("insert into sales (user_id, customer_name, total_fils, discount_fils, tax_fils, payment_method, status, created_at)"
                " values (1, '', 100, 0, 0, 'cash', 'completed', '2027-01-01 09:00:00')")
     db.commit()

@@ -120,6 +120,15 @@ def main(argv=None) -> int:
     except DumpError as e:
         print(f"Cannot read this backup: {e}")
         return 2
+    if a.go_live:
+        # A fresh backup of the go-live data. Replaces today's earlier one, which (if the app ran over
+        # midnight) still holds the practice data from before the import.
+        from app.backup import backup_now
+        try:
+            b = backup_now(kind="go-live")
+            print(f"Backup of the new data: {b['path']}")
+        except Exception as e:
+            print(f"Warning: could not make a backup of the new data ({e}). Use Back up now in the app.")
     sheet = write_check_sheet(rep, out / sheet_name)
     print(f"\nDone in {time.time() - t0:.0f} s. Opening stock dated {rep.opening_at}.")
     for k, v in {**rep.counts, **rep.stock}.items():

@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, getToken, setToken } from '../api'
 
-type Info = { data_dir: string; backup_dir: string; extra_backup_dir: string; backups: { name: string; size: number; modified: string }[] }
+export type BackupStatus = {
+  last_ok_at?: string | null; last_ok_kind?: string; last_ok_path?: string; last_error?: string | null; last_error_at?: string | null
+  extra_ok_at?: string | null; extra_path?: string; extra_error?: string | null; next_at: string; warning: string | null; keep: number
+}
+type Info = { data_dir: string; backup_dir: string; extra_backup_dir: string; backups: { name: string; size: number; modified: string }[]; status: BackupStatus }
+const KIND: Record<string, string> = { automatic: 'automatic backup', 'close-day': 'Close day', manual: 'Back up now', 'go-live': 'Falcon go-live' }
+export const when = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'never'
+
 type Result = { path: string | null; extra_path: string | null; extra_error: string | null }
 
 export default function Backup() {
@@ -61,7 +68,15 @@ export default function Backup() {
       </section>
       <section className="card">
         <h3>Automatic backups</h3>
-        <p>A backup is made every day when the app starts and again when you close the day. The last 30 are kept in:<br /><code>{info?.backup_dir}</code></p>
+        {info && <div className={info.status.warning ? 'error' : 'ok'}>
+          {info.status.warning ? <b>{info.status.warning}</b> : <b>Backups are working.</b>}<br />
+          Last good backup: <b>{when(info.status.last_ok_at)}</b>{info.status.last_ok_kind && <> ({KIND[info.status.last_ok_kind] ?? info.status.last_ok_kind})</>}<br />
+          {info.extra_backup_dir && <>Copy in second folder: <b>{info.status.extra_error ? 'failed, will retry' : when(info.status.extra_ok_at)}</b><br /></>}
+          Next automatic backup: <b>{when(info.status.next_at)}</b>
+        </div>}
+        <p>A full backup of all data is made automatically <b>every night at 00:00</b>, and again when you close the day.
+          If the laptop is off, asleep or the app is closed at midnight, the backup is made as soon as the app is running again.
+          The last {info?.status.keep ?? 30} days are kept in:<br /><code>{info?.backup_dir}</code></p>
         <p className="muted small">That folder is on this laptop, so it does not protect you if the laptop is lost or its disk fails. Add a second folder below.</p>
         <div className="row">
           <label style={{ flex: 1 }}>Second backup folder (USB drive, OneDrive, Google Drive…)
