@@ -100,3 +100,31 @@ def test_short_item_code_lookup(client, admin, setup):
     assert names("6291100000011") == ["Panadol 500mg"]
     assert names("ZZ") == []
     assert client.get("/api/products/barcode/as", headers=admin).json()["name"] == "Aspirin"
+
+
+def test_split_boxes_into_strips(client, admin, setup):
+    p = client.post("/api/products", headers=admin, json={"name": "Voltfast", "units": [{"name": "box", "factor": 1, "sell_price_fils": 3000}],
+                                                          "barcodes": ["V"], "reorder_level": 2, "cost_price_fils": 2000}).json()
+    box = p["units"][0]["id"]
+    r = client.post("/api/purchases", headers=admin, json={"supplier_id": setup["supplier"]["id"], "invoice_no": "S1", "invoice_date": str(date.today()),
+        "lines": [{"product_id": p["id"], "unit_id": box, "qty": 5, "unit_cost_fils": 2000, "expiry_date": str(date.today() + timedelta(days=400))}]})
+    assert r.status_code == 200, r.text
+    assert client.post("/api/sales", headers=admin, json={"lines": [{"product_id": p["id"], "unit_id": box, "qty": 1}]}).status_code == 200
+    assert client.post(f"/api/products/{p['id']}/split", headers=admin, json={"boxes": 9, "strips_per_box": 3}).status_code == 409  # only 4 boxes
+    r = client.post(f"/api/products/{p['id']}/split", headers=admin, json={"boxes": 1, "strips_per_box": 3})
+    assert r.status_code == 200, r.text
+    out = r.json()["product"]
+    assert out["base_unit_name"] == "strip" and out["qty_on_hand"] == 12 and out["reorder_level"] == 6
+    units = {u["name"]: u for u in out["units"]}
+    assert units["box"]["factor"] == 3 and units["strip"]["sell_price_fils"] == 1000
+    # sell one strip, then one box: 12 - 1 - 3 = 8 strips
+    assert client.post("/api/sales", headers=admin, json={"lines": [{"product_id": p["id"], "unit_id": units["strip"]["id"], "qty": 1}]}).status_code == 200
+    assert client.post("/api/sales", headers=admin, json={"lines": [{"product_id": p["id"], "unit_id": box, "qty": 1}]}).status_code == 200
+    assert client.get("/api/products/code/V", headers=admin).json()[0]["qty_on_hand"] == 8
+    # the first sale is now counted as 3 strips; the history still reads 1 box
+    sales = client.get("/api/sales", headers=admin).json()
+    first = min(sales, key=lambda s: s["id"])
+    assert first["lines"][0]["base_qty"] == 3 and first["lines"][0]["unit_name"] == "box"
+    # opening more boxes later changes nothing; a different pack size is refused
+    assert client.post(f"/api/products/{p['id']}/split", headers=admin, json={"boxes": 1, "strips_per_box": 3}).json()["changed"] is False
+    assert client.post(f"/api/products/{p['id']}/split", headers=admin, json={"boxes": 1, "strips_per_box": 4}).status_code == 400

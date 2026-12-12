@@ -31,6 +31,12 @@ const DAYS: Record<string, string> = { Sun: 'الأحد', Mon: 'الاثنين',
 const trOrNull = (s: string) => { const r = tr(s); return r === s ? null : r }
 const rules: Rule[] = [
   [/^(.+): (\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d)$/, m => { const a = trOrNull(m[1]); return a && `${a}: ${m[2]} إلى ${m[3]}` }],
+  [/^(.+): Opened (\d+) box\(es\) into strips \(1 box = (\d+) strips\)\.( It can now be sold by the strip\.)?$/,
+    m => `${m[1]}: تم فتح ${m[2]} علبة إلى أشرطة (العلبة = ${m[3]} أشرطة).${m[4] ? ' يمكن الآن بيعه بالشريط.' : ''}`],
+  [/^Only (\d+) box\(es\) of (.+) in stock$/, m => `يوجد ${m[1]} علبة فقط من ${m[2]} في المخزون`],
+  [/^(.+) already has (\d+) strips in a box$/, m => `${m[1]} فيه ${m[2]} أشرطة في العلبة مسبقاً`],
+  [/^(.+) is already sold by the strip$/, m => `${m[1]} يباع بالشريط أصلاً`],
+  [/^(\d+) box = (\d+) strips$/, m => `${m[1]} علبة = ${m[2]} شريط`],
   [/^· (cash|card|credit)$/, m => `· ${tr(m[1])}`],
   [/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), (\d+) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})(, [\d:]+)?$/,
     m => `${DAYS[m[1]]}، ${m[2]} ${tr(m[3])} ${m[4]}${m[5] ? '،' + m[5].slice(1) : ''}`],

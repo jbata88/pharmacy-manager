@@ -3,6 +3,7 @@ import { api, ApiError, jod, localDate, PAYMENT_LABELS, spread, taxIncluded, toF
 import { useAuth } from '../auth'
 import { DocFooter, DocHead, EntryRow, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
 import { useDraft } from '../components/draft'
+import SplitBoxes from '../components/SplitBoxes'
 
 type Line = { product: Product; unitId: number; qty: number; discount: string; price: string }
 type Prev = { total: number; paid: number; change: number }
@@ -17,10 +18,28 @@ export default function SalePage() {
   const [customer, setCustomer] = useDraft('sale', 'customer', ''); const [remark, setRemark] = useDraft('sale', 'remark', ''); const [discount, setDiscount] = useDraft('sale', 'discount', '')
   const [paid, setPaid] = useDraft('sale', 'paid', ''); const [prev, setPrev] = useState<Prev | null>(null)
   const [err, setErr] = useState(''); const [done, setDone] = useState<Sale | null>(null); const [alts, setAlts] = useState<Product[]>([])
+  const [split, setSplit] = useState<{ p: Product | null } | null>(null); const [note, setNote] = useState('')
   const [nextNo, setNextNo] = useState<number | null>(null); const [dayClosed, setDayClosed] = useState(false)
   const codeRef = useRef<HTMLInputElement>(null); const table = useRef<HTMLTableElement>(null)
 
   const loadNo = () => api<Sale[]>('/sales?limit=1').then(s => setNextNo((s[0]?.id ?? 0) + 1))
+  // F3: split boxes into strips, for the item on the line the cursor is on (or the last line)
+  useEffect(() => {
+    const h = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'F3') return
+      e.preventDefault()
+      const rows = Array.from(table.current?.querySelectorAll('tbody tr.line') ?? [])
+      const at = rows.indexOf((document.activeElement as HTMLElement | null)?.closest('tr.line') as Element)
+      const line = lines[at >= 0 ? at : lines.length - 1]
+      setSplit({ p: line?.product ?? null })
+    }
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
+  }, [lines])
+  const splitDone = (p: Product, msg: string) => {
+    setSplit(null); setNote(msg); setErr('')
+    setLines(ls => ls.map(l => l.product.id === p.id ? { ...l, product: p } : l))
+    codeRef.current?.focus()
+  }
   // kept lines: fetch each item again so stock and shelf prices are current
   useEffect(() => {
     if (!lines.length) return
@@ -30,7 +49,7 @@ export default function SalePage() {
   useEffect(() => { codeRef.current?.focus(); loadNo(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
 
   const add = async (p: Product) => {
-    setErr(''); setDone(null); setAlts([])
+    setErr(''); setDone(null); setAlts([]); setNote('')
     if (p.sellable_qty <= 0) {
       setErr(p.qty_on_hand > 0 ? `${p.name}: all stock is expired` : `${p.name} is out of stock`)
       setAlts((await api<Product[]>(`/products/${p.id}/alternatives`)).filter(a => a.sellable_qty > 0))
@@ -118,6 +137,8 @@ export default function SalePage() {
         </tbody>
       </table>
       {err && <div className="error">{err}</div>}
+      {note && !err && <div className="ok">{note}</div>}
+      {split && <SplitBoxes initial={split.p} onDone={splitDone} onClose={() => { setSplit(null); codeRef.current?.focus() }} />}
       {alts.length > 0 && <div className="card">Same active ingredient, in stock: {alts.map(a =>
         <button key={a.id} className="chip" onClick={() => add(a)}>{a.name} ({a.sellable_qty})</button>)}</div>}
       {done && <div className="ok">Sale #{done.id} saved: {jod(done.total_fils)} JOD ({PAYMENT_LABELS[done.payment_method]}).</div>}
@@ -131,6 +152,7 @@ export default function SalePage() {
         <span>CHANGE <b>{jod(prev?.change ?? 0)}</b></span>
         {paid.trim() !== '' && <span className="f-change-now">Change now <b className={change < 0 ? 'bad-text' : ''}>{jod(change)}</b></span>}
       </div>
+      <p className="muted small"><button type="button" className="small" onClick={() => setSplit({ p: lines[lines.length - 1]?.product ?? null })}>Split boxes into strips <kbd>F3</kbd></button></p>
       <p className="muted small">Stock is taken from the batch that expires first (the Expiry column shows it). Expired batches are never sold.
         Enter after the quantity goes back to Item Code.</p>
     </div>

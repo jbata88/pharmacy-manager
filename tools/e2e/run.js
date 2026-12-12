@@ -220,6 +220,22 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     expect(c.includes('entry'), `positions ${p0} > ${p1} > ${c}`)
     await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
   })
+  await step('Sales', 'F3 splits boxes into strips (box-only item gets a Strip unit), then a strip is sold', async () => {
+    const before = (await api(pg, '/products/code/N')).body[0]
+    await go(pg, '/sale'); await scanCode(pg, 'N', 1)
+    await pg.keyboard.press('F3'); await pg.waitForTimeout(400)
+    expect(await pg.locator('.split-modal').count(), 'no split window')
+    expect((await pg.locator('.split-modal').innerText()).includes('NEUROFEN'), 'item not preselected')
+    await pg.locator('.split-modal label:has-text("Boxes to split") input').fill('1'); await pg.locator('.split-modal label:has-text("Strips in each box") input').fill('2')
+    await shot(pg, 'en', 'split')
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(900)
+    const m = await msgs(pg); expect(m.join().includes('sold by the strip'), m.join())
+    const after = (await api(pg, '/products/code/N')).body[0]
+    expect(after.qty_on_hand === before.qty_on_hand * 2 && after.units.length === 2, `stock ${before.qty_on_hand} -> ${after.qty_on_hand}, units ${after.units.length}`)
+    const sel = pg.locator('tr.line').nth(0).locator('select'); const opt = await sel.locator('option').evaluateAll(os => os.find(o => /strip/i.test(o.textContent)).value); await sel.selectOption(opt)
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(900)
+    const q = (await api(pg, '/products/code/N')).body[0].qty_on_hand; expect(q === after.qty_on_hand - 1, `after selling a strip ${q}`)
+  })
   await step('Sales', 'Sales history: find by item, admin voids a sale and stock comes back', async () => {
     const before = (await api(pg, '/products/code/N')).body[0].qty_on_hand
     await go(pg, '/sales'); await pg.click('button:has-text("Today")'); await pg.waitForTimeout(600); await shot(pg, 'en', 'sales-history')
@@ -240,11 +256,11 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     const after = (await api(pg, '/products/code/SUN')).body[0].qty_on_hand; expect(after === before - 1, `stock ${before} -> ${after} ${(await msgs(pg)).join()}`)
   })
   await step('Returns & vouchers', 'IN voucher adds stock, OUT voucher removes it', async () => {
-    const before = (await api(pg, '/products/code/N')).body[0].qty_on_hand
+    const prod = (await api(pg, '/products/code/N')).body[0]; const before = prod.qty_on_hand; const f = prod.units.at(-1).factor  // 2 strips per box after the F3 split
     await go(pg, '/voucher'); await scanCode(pg, 'N', 2); await pg.keyboard.type('01'); await pg.keyboard.type('12'); await pg.keyboard.type('2028'); await shot(pg, 'en', 'voucher'); await pg.keyboard.press('F2'); await pg.waitForTimeout(800)
-    let q = (await api(pg, '/products/code/N')).body[0].qty_on_hand; expect(q === before + 2, `IN ${before} -> ${q} ${(await msgs(pg)).join()}`)
+    let q = (await api(pg, '/products/code/N')).body[0].qty_on_hand; expect(q === before + 2 * f, `IN ${before} -> ${q} ${(await msgs(pg)).join()}`)
     await pg.click('button:has-text("OUT voucher")'); await pg.waitForTimeout(500); await scanCode(pg, 'N', 1); await pg.keyboard.press('F2'); await pg.waitForTimeout(800)
-    q = (await api(pg, '/products/code/N')).body[0].qty_on_hand; expect(q === before + 1, `OUT -> ${q} ${(await msgs(pg)).join()}`)
+    q = (await api(pg, '/products/code/N')).body[0].qty_on_hand; expect(q === before + f, `OUT -> ${q} ${(await msgs(pg)).join()}`)
   })
 
   // ---------------------------------------------------------------- stock
@@ -353,6 +369,9 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
       for (const t of await pg.evaluate(() => { const o = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const v = n.nodeValue.trim(); if (/[a-z]{3,}/.test(v) && !n.parentElement.closest('[data-no-tr],code')) o.push(v) } return o }))
         if (!data.test(t)) left.add(p + ': ' + t)
     }
+    await go(pg, '/sale'); await pg.keyboard.press('F3'); await pg.waitForTimeout(400); await pg.keyboard.type('P'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(700); await shot(pg, 'ar', 'split')
+    for (const t of await pg.evaluate(() => { const o = []; const w = document.createTreeWalker(document.querySelector('.split-modal'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const v = n.nodeValue.trim(); if (/[a-z]{3,}/.test(v)) o.push(v) } return o })) if (!data.test(t)) left.add('split: ' + t)
+    await pg.keyboard.press('Escape')
     expect(!left.size, 'untranslated: ' + [...left].slice(0, 8).join(' | '))
   })
   await step('Arabic', 'Sale, purchase and return work in Arabic; server messages in Arabic', async () => {

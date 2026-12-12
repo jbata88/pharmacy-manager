@@ -1,6 +1,21 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Split boxes into strips": "تقسيم العلب إلى أشرطة",
+"Boxes to split": "عدد العلب المراد تقسيمها",
+"Strips in each box": "عدد الأشرطة في كل علبة",
+"Strip price (JOD)": "سعر الشريط (دينار)",
+"Split": "تقسيم",
+"change item": "تغيير الصنف",
+"Scan the item or type its code or name.": "امسح الصنف أو اكتب رمزه أو اسمه.",
+"Type how many boxes to open": "اكتب عدد العلب المراد فتحها",
+"Type how many strips are in one box (2 or more)": "اكتب عدد الأشرطة في العلبة الواحدة (2 أو أكثر)",
+"In stock:": "في المخزون:",
+"Box price": "سعر العلبة",
+"This item is already sold by the strip, so its stock is counted in strips: choose Strip in the Unit column to sell one. Splitting notes the opened boxes in the stock history.": "هذا الصنف يباع بالشريط أصلاً، لذا مخزونه محسوب بالأشرطة: اختر شريط في عمود الوحدة لبيع شريط. التقسيم يسجل العلب المفتوحة في سجل المخزون.",
+"From now on this item's stock is counted in strips (one box = the strips above), so it can be sold by the box or by the strip. Leave the strip price empty to use the box price divided by the strips.": "من الآن سيُحسب مخزون هذا الصنف بالأشرطة (العلبة = عدد الأشرطة أعلاه)، فيمكن بيعه بالعلبة أو بالشريط. اترك سعر الشريط فارغاً لاستخدام سعر العلبة مقسوماً على عدد الأشرطة.",
+"It can now be sold by the strip.": "يمكن الآن بيعه بالشريط.",
+"Choose an item first": "اختر صنفاً أولاً",
 "reopened": "أعيد فتحه",
 "closed": "مغلق",
 "Type an item name (or part of it) to find its stock": "اكتب اسم الصنف (أو جزءاً منه) لإيجاد مخزونه",

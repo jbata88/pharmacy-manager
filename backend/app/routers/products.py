@@ -265,3 +265,64 @@ def delete_product(product_id: int, admin: User = Depends(admin_user), db: Sessi
     db.delete(p)
     db.commit()
     return {"deleted": True, "deactivated": False, "message": f"{p.name} was deleted."}
+
+
+class SplitIn(BaseModel):
+    boxes: int = Field(ge=1, le=10000)  # how many boxes are being opened (kept in the stock history note)
+    strips_per_box: int = Field(ge=2, le=1000)
+    strip_price_fils: int | None = Field(default=None, ge=0)  # shelf price of one strip; default box price / strips
+
+
+@router.post("/{product_id}/split")
+def split_boxes(product_id: int, body: SplitIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Open boxes and sell them by the strip (F3 on the Sales screen).
+
+    Stock is counted in the item's smallest unit. An item sold only by the box gets a Strip unit:
+    from now on its stock, its history (sales, purchases, returns, vouchers) and its costs are counted
+    in strips, with Box = `strips_per_box` strips. An item that already has strips needs no change;
+    the opening is only noted in the stock history."""
+    from ..models import StockDocLine, StockMovement
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(404, "Product not found")
+    n = body.strips_per_box
+    big = max(p.units, key=lambda u: u.factor)
+    batches = db.scalars(select(Batch).where(Batch.product_id == p.id).order_by(Batch.id)).all()
+    have_boxes = sum(b.qty_on_hand for b in batches) // big.factor
+    if body.boxes > have_boxes:
+        raise HTTPException(409, f"Only {have_boxes} box(es) of {p.name} in stock")
+    note = f"Opened {body.boxes} box(es) into strips (1 box = {n} strips)"
+    if big.factor > 1:
+        if big.factor != n:
+            raise HTTPException(400, f"{p.name} already has {big.factor} strips in a box")
+        changed = False
+    else:
+        if len(p.units) != 1 or p.units[0].name.strip().lower() == "strip":
+            raise HTTPException(400, f"{p.name} is already sold by the strip")
+        box = p.units[0]
+        price = body.strip_price_fils if body.strip_price_fils is not None else round(box.sell_price_fils / n / 5) * 5
+        ids = [b.id for b in batches]
+        if ids:
+            for mv in db.scalars(select(StockMovement).where(StockMovement.batch_id.in_(ids))):
+                mv.qty *= n
+        for b in batches:
+            b.qty_on_hand *= n
+            b.cost_per_base_fils = round(b.cost_per_base_fils / n)
+        for sl in db.scalars(select(SaleLine).where(SaleLine.product_id == p.id)):
+            sl.base_qty *= n
+        for dl in db.scalars(select(StockDocLine).where(StockDocLine.product_id == p.id)):
+            dl.base_qty *= n
+            dl.bonus_base_qty *= n
+        box.factor = n
+        p.units.append(ProductUnit(name="strip", factor=1, sell_price_fils=price))
+        p.base_unit_name = "strip"
+        p.cost_price_fils = round(p.cost_price_fils / n)
+        p.reorder_level *= n
+        changed = True
+    stocked = next((b for b in batches if b.qty_on_hand > 0), None)
+    if stocked:
+        db.add(StockMovement(batch=stocked, qty=0, kind="split", user_id=user.id, note=note))
+    audit(db, user, "split_boxes", "product", p.id, f"{p.name}: {note}")
+    db.commit()
+    db.refresh(p)
+    return {"changed": changed, "message": note, "product": to_out(db, p)}
