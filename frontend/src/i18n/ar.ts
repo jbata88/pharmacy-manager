@@ -1,6 +1,7 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Type an item name (or part of it) to find its stock": "اكتب اسم الصنف (أو جزءاً منه) لإيجاد مخزونه",
 "items have this code. Choose one:": "أصناف لها هذا الرمز. اختر واحداً:",
 "\" in these dates. Try \"All dates\".": "\" في هذه التواريخ. جرّب \"كل التواريخ\".",
 "\" was saved to your Downloads folder. Copy it to a USB drive or cloud folder.": "\" في مجلد التنزيلات. انسخه إلى ذاكرة USB أو مجلد سحابي.",

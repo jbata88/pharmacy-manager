@@ -17,6 +17,7 @@ export function ModeRadio({ mode, onChange, extra }: { mode: SearchMode; onChang
 /** Enter in a grid box moves to the next box marked data-nav in the same row; after the last one,
  *  back to the Item Code box of the entry row (like Falcon). */
 export function gridEnter(e: KeyboardEvent<HTMLElement>, codeRef: RefObject<HTMLInputElement>) {
+  if (e.key.startsWith('Arrow')) return gridArrows(e)
   if (e.key !== 'Enter') return
   const t = e.target as HTMLElement
   if (!t.matches('[data-nav]')) {  // other boxes in a line (price, discount on the sales screen): back to Item Code
@@ -28,6 +29,44 @@ export function gridEnter(e: KeyboardEvent<HTMLElement>, codeRef: RefObject<HTML
   const boxes = Array.from(row.querySelectorAll<HTMLElement>('[data-nav]'))
   const next = boxes[boxes.indexOf(t) + 1]
   if (next) { next.focus(); if (next instanceof HTMLInputElement) next.select() } else codeRef.current?.focus()
+}
+
+const cellBoxes = (el: Element) => Array.from(el.querySelectorAll<HTMLElement>('input:not([readonly]):not([disabled]):not([type=checkbox]):not([type=radio]), select:not([disabled])'))
+const focusBox = (b: HTMLElement | undefined) => { if (!b) return false; b.focus(); if (b instanceof HTMLInputElement) b.select(); return true }
+
+/** Arrow keys move between the boxes of the grid, like Falcon: Up/Down to the same column in the
+ *  line above/below (the entry row included), Left/Right to the neighbouring box once the cursor
+ *  is at the edge of the text (or the text is all selected, as it is when a box is entered). */
+function gridArrows(e: KeyboardEvent<HTMLElement>) {
+  const t = e.target as HTMLElement
+  if (!(t instanceof HTMLInputElement || t instanceof HTMLSelectElement)) return
+  const td = t.closest('td'), row = t.closest('tr'), body = row?.closest('tbody')
+  if (!td || !row || !body) return
+  const rtl = getComputedStyle(row).direction === 'rtl'
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if (t instanceof HTMLSelectElement) return  // the unit list keeps its own Up/Down
+    if (row.classList.contains('entry') && td.classList.contains('namecell')) return  // name search list uses Up/Down
+    const rows = Array.from(body.querySelectorAll<HTMLTableRowElement>('tr')).filter(r => cellBoxes(r).length)
+    const target = rows[rows.indexOf(row as HTMLTableRowElement) + (e.key === 'ArrowUp' ? -1 : 1)]
+    if (!target) return
+    e.preventDefault()
+    const col = Array.from(row.children).indexOf(td), inCell = cellBoxes(td).indexOf(t)
+    const cells = Array.from(target.children)
+    // same column, or the nearest column that has a box
+    const order = cells.map((c, i) => ({ c, d: Math.abs(i - col) })).filter(x => cellBoxes(x.c).length).sort((a, b) => a.d - b.d)
+    if (!order.length) return
+    const boxes = cellBoxes(order[0].c)
+    focusBox(boxes[Math.min(Math.max(inCell, 0), boxes.length - 1)])
+    return
+  }
+  const forward = (e.key === 'ArrowRight') !== rtl  // towards the next box in reading order
+  if (t instanceof HTMLInputElement) {
+    const len = t.value.length, a = t.selectionStart ?? 0, b = t.selectionEnd ?? 0
+    const all = len > 0 && a === 0 && b === len
+    if (!all && len > 0 && (forward ? b < len : a > 0)) return  // still moving inside the text
+  }
+  const boxes = cellBoxes(row)
+  if (focusBox(boxes[boxes.indexOf(t) + (forward ? 1 : -1)])) e.preventDefault()
 }
 
 /** Focus the first data-nav box of the last line of a grid (after an item is added). */
