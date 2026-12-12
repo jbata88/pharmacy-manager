@@ -36,14 +36,15 @@ export default function SalePage() {
       setAlts((await api<Product[]>(`/products/${p.id}/alternatives`)).filter(a => a.sellable_qty > 0))
       return codeRef.current?.focus()
     }
+    const unitId = defaultUnit(p)
+    const same = lines.findIndex(l => l.product.id === p.id && l.unitId === unitId)  // scanned again: one more on that line
     setLines(ls => {
-      const unitId = defaultUnit(p)
       const i = ls.findIndex(l => l.product.id === p.id && l.unitId === unitId)
       if (i >= 0) return ls.map((l, j) => j === i ? { ...l, qty: l.qty + 1 } : l)
       return [...ls, { product: p, unitId, qty: 1, discount: '', price: '' }]
     })
     if (p.prescription_only) setErr(`${p.name} is prescription-only: check the prescription`)
-    focusLastLine(table)
+    focusLastLine(table, same)
   }
   const scan = async (c: string) => {
     try { await add(await api<Product>(`/products/barcode/${encodeURIComponent(c)}`)) } catch (x) {

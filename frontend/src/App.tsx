@@ -53,9 +53,15 @@ export default function App() {
       if (e.key !== 'F2') return
       e.preventDefault()
       const visible = (b: HTMLButtonElement) => b.offsetParent !== null
-      const near = (document.activeElement as HTMLElement | null)?.closest('form, .card, .modal')?.querySelector<HTMLButtonElement>('button[data-f2]')
-      const btn = (near && visible(near) ? near : null) ?? Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-f2]')).find(visible)
-      if (btn && !btn.disabled) btn.click()
+      const active = document.activeElement as HTMLElement | null
+      const scope = active?.closest('form, .card, .modal')
+      // leave the box first so what was just typed (an expiry date, a price) is taken in, then press Save
+      active?.blur()
+      window.setTimeout(() => {
+        const near = scope?.querySelector<HTMLButtonElement>('button[data-f2]')
+        const btn = (near && visible(near) ? near : null) ?? Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-f2]')).find(visible)
+        if (btn && !btn.disabled) btn.click(); else if (active?.isConnected) active.focus()
+      }, 0)
     }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [])

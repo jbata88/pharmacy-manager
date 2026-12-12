@@ -44,7 +44,6 @@ function gridArrows(e: KeyboardEvent<HTMLElement>) {
   if (!td || !row || !body) return
   const rtl = getComputedStyle(row).direction === 'rtl'
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-    if (t instanceof HTMLSelectElement) return  // the unit list keeps its own Up/Down
     if (row.classList.contains('entry') && td.classList.contains('namecell')) return  // name search list uses Up/Down
     const rows = Array.from(body.querySelectorAll<HTMLTableRowElement>('tr')).filter(r => cellBoxes(r).length)
     const target = rows[rows.indexOf(row as HTMLTableRowElement) + (e.key === 'ArrowUp' ? -1 : 1)]
@@ -70,10 +69,10 @@ function gridArrows(e: KeyboardEvent<HTMLElement>) {
 }
 
 /** Focus the first data-nav box of the last line of a grid (after an item is added). */
-export function focusLastLine(table: RefObject<HTMLTableElement>) {
+export function focusLastLine(table: RefObject<HTMLTableElement>, index?: number) {
   setTimeout(() => {
     const rows = table.current?.querySelectorAll('tbody tr.line'); if (!rows?.length) return
-    const box = rows[rows.length - 1].querySelector<HTMLInputElement>('[data-nav]')
+    const box = rows[index !== undefined && index >= 0 && index < rows.length ? index : rows.length - 1].querySelector<HTMLInputElement>('[data-nav]')
     box?.focus(); box?.select()
   }, 0)
 }
@@ -127,7 +126,7 @@ export function ExpiryInput({ value, onChange, nav = true }: { value: string; on
   }
   return <input className={`g-in exp ${bad ? 'bad-in' : ''}`} data-nav={nav ? '' : undefined} placeholder="__/__/____" value={text}
     title="Day/Month/Year, e.g. 01/05/2028. You can type 052028 for May 2028." onFocus={e => e.target.select()}
-    onChange={e => setText(fmt(e.target.value))} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit() }} />
+    onChange={e => { const t = fmt(e.target.value); setText(t); const iso = t.replace(/\D/g, '').length === 8 ? parse(t) : null; if (iso) { setBad(false); onChange(iso) } }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit() }} />
 }
 
 type EntryProps = {
