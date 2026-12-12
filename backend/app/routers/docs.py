@@ -127,7 +127,7 @@ def _returned(db: Session, ids: list[int]) -> dict[int, int]:
 
 
 @router.get("/returnable")
-def returnable(q: str = "", limit: int = 40, _: User = Depends(current_user), db: Session = Depends(get_db)):
+def returnable(q: str = "", by: str = "", limit: int = 40, _: User = Depends(current_user), db: Session = Depends(get_db)):
     """Return Sales search: only items that were sold, one row per item per sale, newest first.
     `q` is an item name, generic name, barcode / short code, or a receipt number (#12 or 12)."""
     q = q.strip()
@@ -137,11 +137,11 @@ def returnable(q: str = "", limit: int = 40, _: User = Depends(current_user), db
             .where(Sale.status == "completed"))
     conds = []
     num = q.lstrip("#")
-    if num.isdigit() and len(num) <= 7:
+    if by != "name" and num.isdigit() and len(num) <= 7:
         conds.append(Sale.id == int(num))
     code_ids = select(Barcode.product_id).where(func.lower(Barcode.code) == q.lower())
     conds.append(SaleLine.product_id.in_(code_ids))
-    if not q.startswith("#"):
+    if by != "code" and not q.startswith("#"):  # by=code: Item Code box (barcode, short code, receipt no) only
         like = f"%{q.lower()}%"
         conds += [func.lower(Product.name).like(like), func.lower(Product.generic_name).like(like)]
     from sqlalchemy import or_

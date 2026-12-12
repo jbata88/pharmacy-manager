@@ -179,7 +179,7 @@ export default function StockDocs({ kind: fixedKind }: { kind: 'sale_return' | '
           <FillerRows have={lines.length + 1} cols={COLS} />
         </tbody>
       </table>
-      <p className="muted small">{kind === 'sale_return' ? 'Only items that were sold can be returned: search by item name, code, barcode or receipt number (#12) and pick the sale. The price is what the customer paid; the stock goes back to the batch it was sold from.'
+      <p className="muted small">{kind === 'sale_return' ? 'Only items that were sold can be returned: scan or type the Item Code (or a receipt number like #12), or type the Item Name, and pick the sale. The price is what the customer paid; the stock goes back to the batch it was sold from.'
         : cfg.out ? 'Pick which expiry date leaves (stock and expired stock are listed, earliest first). Price = cost.'
         : 'Type the expiry on the pack. Price = cost per unit.'}</p>
       {err && <div className="error">{err}</div>}
@@ -201,31 +201,51 @@ export default function StockDocs({ kind: fixedKind }: { kind: 'sale_return' | '
   )
 }
 
-/** Return Sales entry row: search the sales (item name, code, barcode or receipt #). Only sold items are listed,
- *  one row per item per sale, with the date and time it was sold. */
+/** Return Sales entry row, like the other screens: Item Code (scan, short code or receipt #12, then Enter or Tab)
+ *  and Item Name (type the name). Only sold items are listed, one row per item per sale, with the time it was sold. */
 function SoldEntryRow({ q, setQ, onPick, cols, codeRef }: { q: string; setQ: (s: string) => void; onPick: (s: Sold) => void; cols: number; codeRef: React.RefObject<HTMLInputElement> }) {
-  const [res, setRes] = useState<Sold[]>([]); const [sel, setSel] = useState(0); const [open, setOpen] = useState(false); const [searched, setSearched] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [res, setRes] = useState<Sold[]>([]); const [sel, setSel] = useState(0); const [open, setOpen] = useState(false)
+  const [searched, setSearched] = useState<string | null>(null); const [fail, setFail] = useState('')
+  const nameRef = useRef<HTMLInputElement>(null)
+  const find = (text: string, by: 'code' | 'name') => api<Sold[]>(`/docs/returnable?q=${encodeURIComponent(text)}&by=${by}&limit=40`)
+    .then(r => { setRes(r); setSel(0); setSearched(text); setFail(''); setOpen(true); return r })
+    .catch(x => { setRes([]); setSearched(text); setFail((x as Error).message || 'The search did not work'); setOpen(true); return [] as Sold[] })
+  // a barcode scanned into the Qty box comes here as a code
+  useEffect(() => { if (q) { const c = q; setQ(''); setCode(''); find(c, 'code'); nameRef.current?.focus() } }, [q])  // eslint-disable-line react-hooks/exhaustive-deps
+  const [name, setName] = useState('')
   useEffect(() => {
-    const s = q.trim()
-    if (!s) { setRes([]); setSearched(null); return }
-    const t = setTimeout(() => api<Sold[]>(`/docs/returnable?q=${encodeURIComponent(s)}&limit=40`).then(r => { setRes(r); setSel(0); setSearched(s); setOpen(true) }), 200)
+    const s = name.trim()
+    if (!s) { if (!code) { setRes([]); setSearched(null); setFail('') } return }
+    const t = setTimeout(() => find(s, 'name'), 200)
     return () => clearTimeout(t)
-  }, [q])
-  const pick = (s: Sold) => { setQ(''); setRes([]); setOpen(false); onPick(s) }
+  }, [name])  // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (s: Sold) => { setName(''); setCode(''); setRes([]); setSearched(null); setOpen(false); onPick(s) }
+  const byCode = async () => {
+    const c = code.trim(); if (!c) return nameRef.current?.focus()
+    setName('')
+    const r = await find(c, 'code'); setCode('')
+    if (r.length === 1 && r[0].can_return_base >= r[0].factor) return pick(r[0])
+    nameRef.current?.focus()  // several sales (or none): choose from the list under Item Name
+  }
   return <tr className="entry">
-    <td className="namecell" colSpan={cols}>
-      <input ref={codeRef} className="g-in code sold-search" value={q} autoComplete="off"
-        placeholder="Search the sales: item name, code, barcode or receipt # (only sold items are listed)"
+    <td><input ref={codeRef} className="g-in code" value={code} placeholder="Scan / code" autoComplete="off"
+      onChange={e => setCode(e.target.value)} onKeyDown={e => {
+        if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey && code.trim())) { e.preventDefault(); e.stopPropagation(); byCode() }
+      }} /></td>
+    <td className="namecell" colSpan={cols - 1}>
+      <input ref={nameRef} className="g-in sold-search" value={name} autoComplete="off" placeholder="Type the item name (only sold items are listed)"
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onChange={e => { setQ(e.target.value); setOpen(true) }}
+        onChange={e => { setName(e.target.value); setOpen(true) }}
         onKeyDown={e => {
-          if (e.key === 'Escape') { setOpen(false); setQ('') }
+          if (e.key === 'Escape') { setOpen(false); setName(''); setRes([]); setSearched(null) }
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, res.length - 1)) }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(s - 1, 0)) }
-          if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (res[sel] && searched === q.trim()) pick(res[sel]) }
+          if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (res[sel]) pick(res[sel]) }
         }} />
-      {open && q.trim() !== '' && searched !== null && <ul className="dropdown sold-list">
-        {res.length === 0 ? <li className="hint">No sale has "{searched}". Only items that were sold can be returned.</li>
+      {open && searched !== null && <ul className="dropdown sold-list">
+        {fail ? <li className="hint bad-text">{fail}</li>
+          : res.length === 0 ? <li className="hint">No sale has "{searched}". Only items that were sold can be returned.</li>
           : <li className="hint sold-row"><span>Receipt</span><span>Sold on</span><span>Item</span><span className="num">Sold</span><span className="num">Returned</span><span className="num">Price</span><span>Cashier</span></li>}
         {res.map((r, i) => <li key={r.sale_line_id} className={`sold-row ${i === sel ? 'sel' : ''} ${r.can_return_base < r.factor ? 'muted' : ''}`} onMouseDown={() => pick(r)}>
           <span>#{r.sale_id}</span><span>{dmyhm(r.sold_at)}</span><span><b>{r.product_name}</b></span>

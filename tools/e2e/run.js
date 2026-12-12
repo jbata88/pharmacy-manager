@@ -263,6 +263,10 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     const rows = await pg.locator('.sold-list li.sold-row:not(.hint)').allInnerTexts()
     expect(rows.length >= 1 && rows.every(r => /VOLTFAST/.test(r) && /\d\d\/\d\d\/\d{4}\s+\d\d:\d\d/.test(r)), 'rows ' + rows.join(' | '))
     await pg.locator('tr.entry input.sold-search').fill(''); await pg.waitForTimeout(300)
+    // Item Code box: a short code with one sale adds that sale's line straight away
+    await pg.locator('tr.entry input.code').focus(); await pg.keyboard.type('V'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(800)
+    const names = await lineNames(pg); expect(names.some(n => n.includes('VOLTFAST')), 'code V did not add the sale: ' + names.join() + (await pg.locator('.sold-list li').allInnerTexts()).join('|'))
+    await pg.locator('table.fgrid tr.line button.x').first().click(); await pg.waitForTimeout(200)
   })
   await step('Returns & vouchers', 'Return Sales (cash refund) puts stock back; no more than was sold', async () => {
     const before = (await api(pg, '/products/code/V')).body[0].qty_on_hand
