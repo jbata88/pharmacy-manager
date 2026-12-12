@@ -183,3 +183,20 @@ table.fgrid button.x { color: var(--bad); text-decoration: none; }
 .falcon .f-summary b { color: var(--f-label); margin-right: 8px; }
 .falcon .f-search { flex: 1; min-width: 320px; }
 .falcon .f-inline { display: flex; align-items: center; gap: 4px; }
+
+/* inquiry screens */
+.falcon .f-narrow { max-width: 760px; }
+.falcon .f-split2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.falcon .f-scroll { max-height: 45vh; overflow: auto; margin-bottom: 8px; }
+.falcon .f-label { color: var(--f-label); font-weight: 700; }
+.falcon .f-price { border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 8px; }
+table.fgrid tr.f-sel td { background: #cfe8ff; }
+table.fgrid tr.f-red td { color: #c0392b; font-weight: 700; }
+table.fgrid tr.f-blue td { color: #1f4fbf; font-weight: 700; font-size: 15px; }
+table.fgrid tr.f-rule td { color: #2a8a3a; text-align: right; height: 16px; border: none; font-size: 11px; }
+table.fgrid tr.f-group td { background: #e6eef5; font-weight: 600; }
+table.fgrid td.f-avail { background: #eaf7e6; } table.fgrid td.f-avg { background: #e6f0fb; } table.fgrid td.f-soq { background: #fbe9a6; font-weight: 700; }
+table.fgrid.f-details td:first-child { width: 160px; color: var(--f-label); font-weight: 600; background: #f3f6f8; }
+table.fgrid td.cap { text-transform: capitalize; width: 140px; color: var(--f-label); font-weight: 600; }
+.sidebar { overflow-y: auto; } .sidebar a, .sidebar button.link { padding-top: 6px; padding-bottom: 6px; }
+.falcon .f-price .f-field > span { min-width: 0; }

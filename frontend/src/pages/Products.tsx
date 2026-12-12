@@ -31,7 +31,7 @@ export default function Products() {
 }
 
 /* ---------- item lookup: Item Code + Item Name, as on Falcon's change/delete screens ---------- */
-function ItemLookup({ onPick, autoFocus = true }: { onPick: (p: Product) => void; autoFocus?: boolean }) {
+export function ItemLookup({ onPick, autoFocus = true }: { onPick: (p: Product) => void; autoFocus?: boolean }) {
   const [code, setCode] = useState(''); const [q, setQ] = useState(''); const [res, setRes] = useState<Product[]>([])
   const [sel, setSel] = useState(0); const [err, setErr] = useState('')
   const codeRef = useRef<HTMLInputElement>(null)
@@ -269,12 +269,23 @@ function ChangePrices() {
 
 function ItemList({ admin, onEdit }: { admin: boolean; onEdit: (id: number) => void }) {
   const [q, setQ] = useState(''); const [list, setList] = useState<Product[]>([]); const [inactive, setInactive] = useState(false)
-  useEffect(() => { const t = setTimeout(() => api<Product[]>(`/products?q=${encodeURIComponent(q)}&include_inactive=${inactive}&limit=200`).then(setList), 200); return () => clearTimeout(t) }, [q, inactive])
+  const [pMin, setPMin] = useState(''); const [pMax, setPMax] = useState('')
+  const priceBad = !Number.isFinite(toFils(pMin)) || !Number.isFinite(toFils(pMax))
+  useEffect(() => {
+    if (priceBad) return
+    const p = new URLSearchParams({ q, include_inactive: String(inactive), limit: pMin.trim() || pMax.trim() ? '500' : '200' })
+    if (pMin.trim()) p.set('min_price_fils', String(toFils(pMin))); if (pMax.trim()) p.set('max_price_fils', String(toFils(pMax)))
+    const t = setTimeout(() => api<Product[]>(`/products?${p}`).then(setList), 250); return () => clearTimeout(t)
+  }, [q, inactive, pMin, pMax, priceBad])
   return <>
     <div className="row">
       <input placeholder="Search by name, scientific name or barcode" value={q} onChange={e => setQ(e.target.value)} />
+      <label className="f-field"><span>Price from</span><input className="f-short num" placeholder="0.000" value={pMin} onChange={e => setPMin(e.target.value)} /></label>
+      <label className="f-field"><span>to</span><input className="f-short num" placeholder="0.000" value={pMax} onChange={e => setPMax(e.target.value)} /></label>
       <label className="check"><input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} /> Show inactive</label>
     </div>
+    {priceBad && <div className="error">Prices are numbers with a dot, for example 1.250</div>}
+    {(pMin.trim() || pMax.trim()) && !priceBad && <p className="muted small">{list.length} item(s) with a box or strip price {pMin.trim() ? `from ${pMin}` : ''} {pMax.trim() ? `up to ${pMax}` : ''} JOD.</p>}
     <table className="fgrid"><thead><tr><th>Item Code</th><th>Item Name</th><th>Generic Name</th><th>Prices (JOD)</th><th className="num">Stock</th><th>Nearest expiry</th><th>Location</th><th /></tr></thead>
       <tbody>{list.map(p => <tr key={p.id} className={p.active ? '' : 'muted'}>
         <td className="small">{p.barcodes[0] ?? ''}</td>

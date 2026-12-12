@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, fmtTime, jod, toFils } from '../api'
 import { useAuth } from '../auth'
 
@@ -10,7 +11,8 @@ export default function CloseDay() {
   const { user } = useAuth()
   const [status, setStatus] = useState<Status | null>(null); const [day, setDay] = useState('')
   const [sum, setSum] = useState<Summary | null>(null); const [history, setHistory] = useState<Closing[]>([])
-  const [opening, setOpening] = useState(''); const [counted, setCounted] = useState(''); const [notes, setNotes] = useState('')
+  const [params] = useSearchParams()
+  const [opening, setOpening] = useState(''); const [counted, setCounted] = useState(params.get('counted') ?? ''); const [notes, setNotes] = useState('')
   const [err, setErr] = useState(''); const [done, setDone] = useState<Closing | null>(null)
 
   const load = async () => {

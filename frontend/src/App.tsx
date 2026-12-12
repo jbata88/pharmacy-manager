@@ -18,6 +18,7 @@ import Backup, { type BackupStatus } from './pages/Backup'
 import CloseYear from './pages/CloseYear'
 import Reports from './pages/Reports'
 import StockDocs from './pages/StockDocs'
+import { DailyInquiry, DailyTransactions, ItemInquiry, SalesCost, SalesProfit, SuggestedOrder, TallyAmounts } from './pages/Inquiry'
 
 export default function App() {
   const { user, loading, logout } = useAuth()
@@ -59,11 +60,19 @@ export default function App() {
         <NavLink to="/sales">Sales history</NavLink>
         <div className="nav-group">Items &amp; stock</div>
         <NavLink to="/products">Items</NavLink>
+        <NavLink to="/item-inquiry">Item Inquiry</NavLink>
+        <NavLink to="/suggested-order">Suggested Order</NavLink>
         <NavLink to="/stock">Stock &amp; expiry</NavLink>
         <NavLink to="/suppliers">Dealers (suppliers)</NavLink>
-        <div className="nav-group">Other</div>
-        <NavLink to="/reports">Reports</NavLink>
+        <div className="nav-group">Daily &amp; reports</div>
+        <NavLink to="/tally">Tally Amounts</NavLink>
         <NavLink to="/close-day">Close day</NavLink>
+        <NavLink to="/daily-transactions">Daily Transactions</NavLink>
+        <NavLink to="/daily-inquiry">Detail Daily Inquiry</NavLink>
+        <NavLink to="/sales-profit">Sales Profit List</NavLink>
+        <NavLink to="/sales-cost">Sales Cost</NavLink>
+        <NavLink to="/reports">Other reports</NavLink>
+        {admin && <div className="nav-group">Admin</div>}
         {admin && <NavLink to="/close-year">Close year</NavLink>}
         {admin && <NavLink to="/users">Users</NavLink>}
         {admin && <NavLink to="/backup">Backup</NavLink>}
@@ -82,6 +91,13 @@ export default function App() {
           <Route path="/purchases" element={<Purchases />} />
           <Route path="/return-sales" element={<StockDocs key="sr" kind="sale_return" />} />
           <Route path="/return-purchase" element={<StockDocs key="pr" kind="purchase_return" />} />
+          <Route path="/tally" element={<TallyAmounts />} />
+          <Route path="/daily-transactions" element={<DailyTransactions />} />
+          <Route path="/daily-inquiry" element={<DailyInquiry />} />
+          <Route path="/sales-profit" element={<SalesProfit />} />
+          <Route path="/sales-cost" element={<SalesCost />} />
+          <Route path="/suggested-order" element={<SuggestedOrder />} />
+          <Route path="/item-inquiry" element={<ItemInquiry />} />
           <Route path="/voucher" element={<StockDocs key="v" kind="voucher" />} />
           <Route path="/stock" element={<Stock />} />
           <Route path="/products" element={<Products />} />
