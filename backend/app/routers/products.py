@@ -51,8 +51,17 @@ def _set_barcodes(db: Session, p: Product, codes: list[str]) -> None:
 
 @router.get("", response_model=list[ProductOut])
 def search_products(q: str = "", include_inactive: bool = False, in_stock: bool = False, limit: int = 50,
+                    min_price_fils: int | None = None, max_price_fils: int | None = None,
                     _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """min/max_price_fils: keep items whose retail price (of any unit, box or strip) is in the range."""
     stmt = select(Product).options(selectinload(Product.units), selectinload(Product.barcodes))
+    if min_price_fils is not None or max_price_fils is not None:
+        u = select(ProductUnit.product_id)
+        if min_price_fils is not None:
+            u = u.where(ProductUnit.sell_price_fils >= min_price_fils)
+        if max_price_fils is not None:
+            u = u.where(ProductUnit.sell_price_fils <= max_price_fils)
+        stmt = stmt.where(Product.id.in_(u))
     if not include_inactive:
         stmt = stmt.where(Product.active.is_(True))
     if q.strip():

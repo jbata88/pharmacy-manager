@@ -352,3 +352,20 @@ class StockDocLine(Base):
     product: Mapped[Product] = relationship()
     unit: Mapped[ProductUnit] = relationship()
     batch: Mapped[Batch] = relationship()
+
+
+class CashTally(Base):
+    """Falcon's Tally Amounts: a user counts the cash drawer and hands it to another user (shift change).
+    expected_cash_fils = that user's cash sales minus cash refunds since their last tally that day."""
+
+    __tablename__ = "cash_tallies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    to_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    business_date: Mapped[date] = mapped_column(Date, index=True)
+    counted_fils: Mapped[int] = mapped_column(Integer, default=0)
+    expected_cash_fils: Mapped[int] = mapped_column(Integer, default=0)
+    card_fils: Mapped[int] = mapped_column(Integer, default=0)
+    credit_fils: Mapped[int] = mapped_column(Integer, default=0)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
