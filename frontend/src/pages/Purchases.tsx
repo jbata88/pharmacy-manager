@@ -3,6 +3,7 @@ import { api, ApiError, dmy, jod, localDate, toFils, type Product, type Purchase
 import { useAuth } from '../auth'
 import QuickProduct from '../components/QuickProduct'
 import { DealerFields, DocFooter, DocHead, EntryRow, ExpiryInput, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
+import { useDraft } from '../components/draft'
 
 type Line = { product: Product; unitId: number; qty: number; bonus: number; cost: string; batch: string; expiry: string; price: string; disc: string }
 const COLS = 12
@@ -10,14 +11,20 @@ const COLS = 12
 export default function Purchases() {
   const { user } = useAuth(); const admin = user?.role === 'admin'
   const [suppliers, setSuppliers] = useState<Supplier[]>([]); const [list, setList] = useState<Purchase[]>([])
-  const [supplierId, setSupplierId] = useState(0); const [invNo, setInvNo] = useState(''); const [invDate, setInvDate] = useState(localDate())
-  const [payment, setPayment] = useState('credit'); const [mode, setMode] = useState<SearchMode>('trade')
-  const [remark, setRemark] = useState(''); const [discount, setDiscount] = useState('')
-  const [lines, setLines] = useState<Line[]>([]); const [err, setErr] = useState(''); const [saved, setSaved] = useState<Purchase | null>(null)
+  const [supplierId, setSupplierId] = useDraft('purchase', 'supplier', 0); const [invNo, setInvNo] = useDraft('purchase', 'invNo', ''); const [invDate, setInvDate] = useDraft('purchase', 'invDate', localDate())
+  const [payment, setPayment] = useDraft('purchase', 'payment', 'credit'); const [mode, setMode] = useState<SearchMode>('trade')
+  const [remark, setRemark] = useDraft('purchase', 'remark', ''); const [discount, setDiscount] = useDraft('purchase', 'discount', '')
+  const [lines, setLines] = useDraft<Line[]>('purchase', 'lines', []); const [err, setErr] = useState(''); const [saved, setSaved] = useState<Purchase | null>(null)
   const [open, setOpen] = useState<number | null>(null); const [creating, setCreating] = useState<string | null>(null)
-  const [allowNoExpiry, setAllowNoExpiry] = useState(false)
+  const [allowNoExpiry, setAllowNoExpiry] = useDraft('purchase', 'allowNoExpiry', false)
   const codeRef = useRef<HTMLInputElement>(null); const table = useRef<HTMLTableElement>(null)
   const load = () => api<Purchase[]>('/purchases').then(setList)
+  // kept lines: fetch each item again so stock and shelf prices are current
+  useEffect(() => {
+    if (!lines.length) return
+    Promise.all(lines.map(l => api<Product>(`/products/${l.product.id}`).catch(() => null)))
+      .then(fresh => setLines(ls => ls.map((l, i) => fresh[i] ? { ...l, product: fresh[i]! } : l)))
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api<Supplier[]>('/suppliers').then(s => setSuppliers(s.filter(x => x.active))); load() }, [])
   const nextNo = (list[0]?.id ?? 0) + 1
 

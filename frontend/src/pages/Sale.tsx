@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, jod, localDate, PAYMENT_LABELS, spread, taxIncluded, toFils, dmy, type Product, type Sale } from '../api'
 import { useAuth } from '../auth'
 import { DocFooter, DocHead, EntryRow, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
+import { useDraft } from '../components/draft'
 
 type Line = { product: Product; unitId: number; qty: number; discount: string; price: string }
 type Prev = { total: number; paid: number; change: number }
@@ -12,14 +13,20 @@ const COLS = 9
 export default function SalePage() {
   const { user } = useAuth(); const admin = user?.role === 'admin'
   const [mode, setMode] = useState<SearchMode>('trade')
-  const [lines, setLines] = useState<Line[]>([]); const [payment, setPayment] = useState('cash')
-  const [customer, setCustomer] = useState(''); const [remark, setRemark] = useState(''); const [discount, setDiscount] = useState('')
-  const [paid, setPaid] = useState(''); const [prev, setPrev] = useState<Prev | null>(null)
+  const [lines, setLines] = useDraft<Line[]>('sale', 'lines', []); const [payment, setPayment] = useDraft('sale', 'payment', 'cash')
+  const [customer, setCustomer] = useDraft('sale', 'customer', ''); const [remark, setRemark] = useDraft('sale', 'remark', ''); const [discount, setDiscount] = useDraft('sale', 'discount', '')
+  const [paid, setPaid] = useDraft('sale', 'paid', ''); const [prev, setPrev] = useState<Prev | null>(null)
   const [err, setErr] = useState(''); const [done, setDone] = useState<Sale | null>(null); const [alts, setAlts] = useState<Product[]>([])
   const [nextNo, setNextNo] = useState<number | null>(null); const [dayClosed, setDayClosed] = useState(false)
   const codeRef = useRef<HTMLInputElement>(null); const table = useRef<HTMLTableElement>(null)
 
   const loadNo = () => api<Sale[]>('/sales?limit=1').then(s => setNextNo((s[0]?.id ?? 0) + 1))
+  // kept lines: fetch each item again so stock and shelf prices are current
+  useEffect(() => {
+    if (!lines.length) return
+    Promise.all(lines.map(l => api<Product>(`/products/${l.product.id}`).catch(() => null)))
+      .then(fresh => setLines(ls => ls.map((l, i) => fresh[i] ? { ...l, product: fresh[i]! } : l)))
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { codeRef.current?.focus(); loadNo(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
 
   const add = async (p: Product) => {

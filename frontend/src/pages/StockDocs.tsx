@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, ApiError, dmy, jod, localDate, spread, taxIncluded, toFils, type Batch, type Product, type StockDoc, type Supplier } from '../api'
 import { useAuth } from '../auth'
 import { DealerFields, DocFooter, DocHead, EntryRow, ExpiryInput, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
+import { useDraft } from '../components/draft'
 
 type Kind = 'sale_return' | 'purchase_return' | 'stock_in' | 'stock_out'
 type Line = { product: Product; unitId: number; qty: number; bonus: number; expiry: string; batchId: number; price: string; batches: Batch[] }
@@ -16,12 +17,12 @@ const SETUP: Record<Kind, { no: string; date: string; pay: [string, string][]; b
 
 export default function StockDocs({ kind: fixedKind }: { kind: 'sale_return' | 'purchase_return' | 'voucher' }) {
   const { user } = useAuth()
-  const [voucherKind, setVoucherKind] = useState<'stock_in' | 'stock_out'>('stock_in')
+  const [voucherKind, setVoucherKind] = useDraft<'stock_in' | 'stock_out'>(fixedKind, 'voucherKind', 'stock_in')
   const kind: Kind = fixedKind === 'voucher' ? voucherKind : fixedKind
   const cfg = SETUP[kind]
-  const [mode, setMode] = useState<SearchMode>('trade'); const [lines, setLines] = useState<Line[]>([])
-  const [payment, setPayment] = useState(cfg.pay[0]?.[0] ?? ''); const [supplierId, setSupplierId] = useState(0)
-  const [party, setParty] = useState(''); const [origNo, setOrigNo] = useState(''); const [remark, setRemark] = useState(''); const [discount, setDiscount] = useState('')
+  const [mode, setMode] = useState<SearchMode>('trade'); const [lines, setLines] = useDraft<Line[]>(fixedKind, 'lines', [])
+  const [payment, setPayment] = useDraft(fixedKind, 'payment', cfg.pay[0]?.[0] ?? ''); const [supplierId, setSupplierId] = useDraft(fixedKind, 'supplier', 0)
+  const [party, setParty] = useDraft(fixedKind, 'party', ''); const [origNo, setOrigNo] = useDraft(fixedKind, 'origNo', ''); const [remark, setRemark] = useDraft(fixedKind, 'remark', ''); const [discount, setDiscount] = useDraft(fixedKind, 'discount', '')
   const [suppliers, setSuppliers] = useState<Supplier[]>([]); const [nextNo, setNextNo] = useState<number | null>(null)
   const [recent, setRecent] = useState<StockDoc[]>([]); const [open, setOpen] = useState<number | null>(null)
   const [err, setErr] = useState(''); const [saved, setSaved] = useState<StockDoc | null>(null)
@@ -31,7 +32,18 @@ export default function StockDocs({ kind: fixedKind }: { kind: 'sale_return' | '
     api<{ doc_no: number }>(`/docs/next?kind=${kind}`).then(r => setNextNo(r.doc_no))
     api<StockDoc[]>(`/docs?kind=${fixedKind === 'voucher' ? 'stock_in,stock_out' : kind}&limit=30`).then(setRecent)
   }
-  useEffect(() => { load(); setLines([]); setErr(''); setSaved(null); setPayment(SETUP[kind].pay[0]?.[0] ?? ''); codeRef.current?.focus() }, [kind])  // eslint-disable-line react-hooks/exhaustive-deps
+  const firstKind = useRef(kind)  // on opening the screen keep the kept (unsaved) lines; only a switch IN <-> OUT empties them
+  useEffect(() => {
+    load(); setErr(''); setSaved(null); codeRef.current?.focus()
+    if (firstKind.current === kind) return
+    firstKind.current = kind; setLines([]); setPayment(SETUP[kind].pay[0]?.[0] ?? '')
+  }, [kind])  // eslint-disable-line react-hooks/exhaustive-deps
+  // kept lines: fetch the item and its batches again so stock, prices and expiry choices are current
+  useEffect(() => {
+    if (!lines.length) return
+    Promise.all(lines.map(l => Promise.all([api<Product>(`/products/${l.product.id}`), api<Batch[]>(`/stock/batches?product_id=${l.product.id}`)]).catch(() => null)))
+      .then(fresh => setLines(ls => ls.map((l, i) => fresh[i] ? { ...l, product: fresh[i]![0], batches: fresh[i]![1] } : l)))
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (kind === 'purchase_return') api<Supplier[]>('/suppliers').then(s => setSuppliers(s.filter(x => x.active))) }, [kind])
 
   const costOf = (batches: Batch[], b?: Batch) => (b ?? [...batches].sort((x, y) => y.id - x.id)[0])?.cost_per_base_fils
