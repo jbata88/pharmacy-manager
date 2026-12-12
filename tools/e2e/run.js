@@ -222,10 +222,15 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
   })
   await step('Sales', 'F3 splits boxes into strips (box-only item gets a Strip unit), then a strip is sold', async () => {
     const before = (await api(pg, '/products/code/N')).body[0]
-    await go(pg, '/sale'); await scanCode(pg, 'N', 1)
+    await go(pg, '/sale'); await pg.keyboard.press('F3'); await pg.waitForTimeout(400)
+    expect(await pg.locator('.split-modal label:has-text("Boxes to split")').count(), 'boxes field not in the same window as the item search')
+    await pg.keyboard.type('SUN'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(600)
+    expect((await pg.locator('.split-modal').innerText()).includes('In stock'), 'short code not picked in the F3 window')
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300)
+    await scanCode(pg, 'N', 1)
     await pg.keyboard.press('F3'); await pg.waitForTimeout(400)
     expect(await pg.locator('.split-modal').count(), 'no split window')
-    expect((await pg.locator('.split-modal').innerText()).includes('NEUROFEN'), 'item not preselected')
+    expect((await pg.locator('.split-search input').inputValue()).includes('NEUROFEN'), 'item not preselected')
     await pg.locator('.split-modal label:has-text("Boxes to split") input').fill('1'); await pg.locator('.split-modal label:has-text("Strips in each box") input').fill('2')
     await shot(pg, 'en', 'split')
     await pg.keyboard.press('F2'); await pg.waitForTimeout(900)

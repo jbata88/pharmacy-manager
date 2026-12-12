@@ -1,6 +1,7 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Item (code or name)": "الصنف (الرمز أو الاسم)",
 "Split boxes into strips": "تقسيم العلب إلى أشرطة",
 "Boxes to split": "عدد العلب المراد تقسيمها",
 "Strips in each box": "عدد الأشرطة في كل علبة",

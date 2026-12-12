@@ -220,3 +220,6 @@ table.fgrid td.cap { text-transform: capitalize; width: 140px; color: var(--f-la
 .sidebar .nav-cat.here > .nav-cat-head { color: #9fe0d4; }
 .sidebar .nav-cat-items { display: flex; flex-direction: column; background: rgba(0,0,0,.15); padding: 2px 0 6px; }
 .sidebar .nav-cat-items a { padding-inline-start: 32px; font-size: 14px; }
+.split-modal { width: min(620px, 94vw); }
+.split-modal .split-search { position: relative; }
+.split-modal .row label { flex: 1; }
