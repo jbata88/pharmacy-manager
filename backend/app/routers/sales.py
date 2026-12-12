@@ -125,6 +125,9 @@ def void_sale(sale_id: int, admin: User = Depends(admin_user), db: Session = Dep
         raise HTTPException(400, "Sale is already void")
     require_open(db, s.created_at.date())
     require_open(db)
+    from ..models import StockDocLine
+    if db.scalar(select(StockDocLine.id).where(StockDocLine.sale_line_id.in_([l.id for l in s.lines])).limit(1)):
+        raise HTTPException(409, "Items from this sale were returned (Return Sales), so it cannot be voided")
     for l in s.lines:
         move(db, l.batch, l.base_qty, "sale_void", ref_type="sale", ref_id=s.id, user_id=admin.id)
     s.status = "void"

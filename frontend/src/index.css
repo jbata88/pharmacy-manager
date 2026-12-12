@@ -223,3 +223,10 @@ table.fgrid td.cap { text-transform: capitalize; width: 140px; color: var(--f-la
 .split-modal { width: min(620px, 94vw); }
 .split-modal .split-search { position: relative; }
 .split-modal .row label { flex: 1; }
+
+/* Return Sales: sold-items search */
+table.fgrid .dropdown.sold-list { min-width: 860px; }
+.dropdown li.sold-row { display: grid; grid-template-columns: 70px 130px minmax(200px, 1fr) 90px 80px 80px 110px; gap: 10px; align-items: baseline; }
+.dropdown li.sold-row .num { text-align: end; }
+.dropdown li.sold-row.muted { color: var(--muted); }
+.g-fixed { display: block; padding: 4px 6px; }

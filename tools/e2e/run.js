@@ -26,6 +26,11 @@ async function scanCode(pg, code, qty) {
   await pg.locator('tr.entry input.code').focus(); await pg.keyboard.type(code); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500)
   if (qty !== undefined) { await pg.keyboard.press('Control+A'); await pg.keyboard.type(String(qty)); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150) }
 }
+// Return Sales: search the sales, pick the first (newest) sold row, then set the quantity
+async function soldPick(pg, q, qty) {
+  await pg.locator('tr.entry input.sold-search').focus(); await pg.keyboard.type(q); await pg.waitForTimeout(700); await pg.keyboard.press('Enter'); await pg.waitForTimeout(600)
+  if (qty !== undefined) { await pg.keyboard.press('Control+A'); await pg.keyboard.type(String(qty)); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150) }
+}
 const go = async (pg, path) => { await pg.goto(U + path); await pg.waitForTimeout(700) }
 const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.png` })
 
@@ -250,10 +255,25 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
   })
 
   // ---------------------------------------------------------------- returns and vouchers
-  await step('Returns & vouchers', 'Return Sales (cash refund) puts stock back', async () => {
+  await step('Returns & vouchers', 'Return Sales search lists only sold items, with the date and time of the sale', async () => {
+    await go(pg, '/return-sales')
+    await pg.locator('tr.entry input.sold-search').fill('SUNBLOCK'); await pg.waitForTimeout(700)
+    const none = await pg.locator('.sold-list li').allInnerTexts(); expect(none.length === 1 && none[0].includes('No sale has'), 'unsold item listed: ' + none.join(' | '))
+    await pg.locator('tr.entry input.sold-search').fill('VOLTFAST'); await pg.waitForTimeout(700); await shot(pg, 'en', 'return-sales-search')
+    const rows = await pg.locator('.sold-list li.sold-row:not(.hint)').allInnerTexts()
+    expect(rows.length >= 1 && rows.every(r => /VOLTFAST/.test(r) && /\d\d\/\d\d\/\d{4}\s+\d\d:\d\d/.test(r)), 'rows ' + rows.join(' | '))
+    await pg.locator('tr.entry input.sold-search').fill(''); await pg.waitForTimeout(300)
+  })
+  await step('Returns & vouchers', 'Return Sales (cash refund) puts stock back; no more than was sold', async () => {
     const before = (await api(pg, '/products/code/V')).body[0].qty_on_hand
-    await go(pg, '/return-sales'); await scanCode(pg, 'V', 1); await shot(pg, 'en', 'return-sales'); await pg.keyboard.press('F2'); await pg.waitForTimeout(800)
+    await go(pg, '/return-sales'); await soldPick(pg, 'VOLTFAST', 99)
+    let m = await msgs(pg); expect(m.join().includes('can be returned'), 'over-return not stopped ' + m.join())
+    const qty = await pg.locator('table.fgrid tbody tr.line input.num').first().inputValue(); expect(qty === '2', 'qty clamped to ' + qty)
+    await pg.locator('table.fgrid tbody tr.line input.num').first().focus(); await pg.keyboard.press('Control+A'); await pg.keyboard.type('1'); await pg.keyboard.press('Enter')
+    await shot(pg, 'en', 'return-sales'); await pg.keyboard.press('F2'); await pg.waitForTimeout(800)
     const after = (await api(pg, '/products/code/V')).body[0].qty_on_hand; expect(after === before + 1, `stock ${before} -> ${after} ${(await msgs(pg)).join()}`)
+    const r = await api(pg, '/docs', { body: { kind: 'sale_return', payment_method: 'cash', lines: [{ product_id: (await api(pg, '/products/code/SUN')).body[0].id, unit_id: (await api(pg, '/products/code/SUN')).body[0].units[0].id, qty: 1 }] } })
+    expect(r.status === 400, 'return without a sale accepted: ' + r.status)
   })
   await step('Returns & vouchers', 'Return Purchase to the dealer takes stock out', async () => {
     const before = (await api(pg, '/products/code/SUN')).body[0].qty_on_hand
@@ -384,7 +404,7 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     let m = await msgs(pg); expect(m.join().includes('تم الحفظ'), 'sale ' + m.join())
     await scanCode(pg, 'SUN', 99); await pg.keyboard.press('F2'); await pg.waitForTimeout(800); m = await msgs(pg); expect(m.join().includes('لا يوجد مخزون كافٍ'), 'stock msg ' + m.join())
     await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
-    await go(pg, '/return-sales'); await scanCode(pg, 'P', 1); await pg.keyboard.press('F2'); await pg.waitForTimeout(800); m = await msgs(pg); expect(!(await lineNames(pg)).length, 'return not saved ' + m.join())
+    await go(pg, '/return-sales'); await soldPick(pg, 'PANADOL', 1); await pg.keyboard.press('F2'); await pg.waitForTimeout(800); m = await msgs(pg); expect(!(await lineNames(pg)).length, 'return not saved ' + m.join())
   })
   await step('Arabic', 'Switch back to English', async () => {
     await pg.click('.sidebar .lang-switch button:has-text("English")'); await pg.waitForTimeout(900); expect(await pg.evaluate(() => document.dir) === 'ltr', 'not ltr')

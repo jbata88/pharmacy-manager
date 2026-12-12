@@ -67,5 +67,9 @@ export const spread = (discount: number, amounts: number[]) => {
   const sum = amounts.reduce((a, b) => a + b, 0); let left = discount
   return amounts.map((a, i) => { const s = i === amounts.length - 1 ? left : (sum ? Math.round(discount * a / sum) : 0); left -= s; return s })
 }
-export type DocLine = { product_id: number; product_name: string; unit_name: string; qty: number; bonus_qty: number; batch_no: string; expiry_date: string | null; unit_price_fils: number; line_total_fils: number }
+export type DocLine = { product_id: number; product_name: string; unit_name: string; qty: number; bonus_qty: number; batch_no: string; expiry_date: string | null; unit_price_fils: number; line_total_fils: number; sale_id?: number | null }
+/** Return Sales search row: one item of one sale */
+export type Sold = { sale_line_id: number; sale_id: number; sold_at: string; cashier: string; customer: string; product_id: number; product_name: string; unit_id: number; unit_name: string; factor: number; sold_qty: number; returned_qty: number; can_return_base: number; unit_price_fils: number; expiry_date: string | null }
+/** 2026-12-12T14:05:33 -> 12/12/2026 14:05 */
+export const dmyhm = (iso: string | null | undefined) => iso ? `${dmy(iso)} ${iso.slice(11, 16)}` : ''
 export type StockDoc = { id: number; kind: string; label: string; doc_no: number; doc_date: string; payment_method: string; supplier_id: number | null; supplier_name: string; party: string; original_no: string; notes: string; discount_fils: number; total_fils: number; tax_fils: number; user_name: string; created_at: string; lines: DocLine[] }

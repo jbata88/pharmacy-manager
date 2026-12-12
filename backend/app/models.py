@@ -344,11 +344,13 @@ class StockDocLine(Base):
     batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"))
     base_qty: Mapped[int] = mapped_column(Integer)  # charged quantity, base units
     bonus_base_qty: Mapped[int] = mapped_column(Integer, default=0)  # free quantity, base units
+    sale_line_id: Mapped[int | None] = mapped_column(ForeignKey("sale_lines.id"), nullable=True, index=True)  # return sales: the sale it came from
     unit_price_fils: Mapped[int] = mapped_column(Integer, default=0)  # per chosen unit
     line_total_fils: Mapped[int] = mapped_column(Integer, default=0)  # after its share of the discount
     tax_fils: Mapped[int] = mapped_column(Integer, default=0)
     cost_fils: Mapped[int] = mapped_column(Integer, default=0)
     doc: Mapped[StockDoc] = relationship(back_populates="lines")
+    sale_line: Mapped["SaleLine | None"] = relationship()
     product: Mapped[Product] = relationship()
     unit: Mapped[ProductUnit] = relationship()
     batch: Mapped[Batch] = relationship()

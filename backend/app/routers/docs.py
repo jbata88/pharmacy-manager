@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..days import require_open
 from ..db import get_db
-from ..models import Batch, Product, ProductUnit, SaleLine, StockDoc, StockDocLine, Supplier, User
+from ..models import Barcode, Batch, Product, ProductUnit, Sale, SaleLine, StockDoc, StockDocLine, Supplier, User
 from ..security import audit, current_user
 from ..stock import move, tax_included
 
@@ -30,6 +30,7 @@ class DocLineIn(BaseModel):
     unit_price_fils: int | None = Field(default=None, ge=0)  # default: shelf price (sale return) or cost
     expiry_date: date | None = None  # which stock: for stock coming in, the expiry on the pack
     batch_id: int | None = None  # for stock going out: take from this batch
+    sale_line_id: int | None = None  # return sales: a line of the sale the item came from (required)
 
 
 class DocIn(BaseModel):
@@ -54,7 +55,8 @@ def doc_out(d: StockDoc) -> dict:
         "lines": [{"product_id": l.product_id, "product_name": l.product.name, "unit_name": l.unit.name,
                    "qty": l.base_qty / l.unit.factor, "bonus_qty": l.bonus_base_qty / l.unit.factor,
                    "batch_no": l.batch.batch_no, "expiry_date": l.batch.expiry_date,
-                   "unit_price_fils": l.unit_price_fils, "line_total_fils": l.line_total_fils} for l in d.lines],
+                   "unit_price_fils": l.unit_price_fils, "line_total_fils": l.line_total_fils,
+                   "sale_id": l.sale_line.sale_id if l.sale_line else None} for l in d.lines],
     }
 
 
@@ -112,6 +114,60 @@ def _batches_out(db: Session, product: Product, base_out: int, ln: DocLineIn) ->
                              f"{base_out} needed")
 
 
+def _sale_group(db: Session, sl: SaleLine) -> list[SaleLine]:
+    """All rows of one sold item in a sale (a sale line is split per batch)."""
+    return db.scalars(select(SaleLine).where(SaleLine.sale_id == sl.sale_id, SaleLine.product_id == sl.product_id,
+                                             SaleLine.unit_id == sl.unit_id).order_by(SaleLine.id)).all()
+
+
+def _returned(db: Session, ids: list[int]) -> dict[int, int]:
+    rows = db.execute(select(StockDocLine.sale_line_id, func.sum(StockDocLine.base_qty + StockDocLine.bonus_base_qty))
+                      .where(StockDocLine.sale_line_id.in_(ids)).group_by(StockDocLine.sale_line_id)).all()
+    return {k: int(v or 0) for k, v in rows}
+
+
+@router.get("/returnable")
+def returnable(q: str = "", limit: int = 40, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return Sales search: only items that were sold, one row per item per sale, newest first.
+    `q` is an item name, generic name, barcode / short code, or a receipt number (#12 or 12)."""
+    q = q.strip()
+    if not q:
+        return []
+    stmt = (select(SaleLine).join(Sale, Sale.id == SaleLine.sale_id).join(Product, Product.id == SaleLine.product_id)
+            .where(Sale.status == "completed"))
+    conds = []
+    num = q.lstrip("#")
+    if num.isdigit() and len(num) <= 7:
+        conds.append(Sale.id == int(num))
+    code_ids = select(Barcode.product_id).where(func.lower(Barcode.code) == q.lower())
+    conds.append(SaleLine.product_id.in_(code_ids))
+    if not q.startswith("#"):
+        like = f"%{q.lower()}%"
+        conds += [func.lower(Product.name).like(like), func.lower(Product.generic_name).like(like)]
+    from sqlalchemy import or_
+    rows = db.scalars(stmt.where(or_(*conds)).order_by(SaleLine.sale_id.desc(), SaleLine.id).limit(400)).all()
+    groups: dict[tuple, list[SaleLine]] = {}
+    for sl in rows:
+        groups.setdefault((sl.sale_id, sl.product_id, sl.unit_id), []).append(sl)
+    ret = _returned(db, [sl.id for sl in rows])
+    out = []
+    for (sale_id, _pid, _uid), sls in groups.items():
+        sold = sum(x.base_qty for x in sls)
+        back = sum(ret.get(x.id, 0) for x in sls)
+        first, sale = sls[0], sls[0].sale
+        f = first.unit.factor
+        out.append({"sale_line_id": first.id, "sale_id": sale_id, "sold_at": sale.created_at,
+                    "cashier": sale.user.full_name or sale.user.username if sale.user else "",
+                    "customer": sale.customer_name, "product_id": first.product_id, "product_name": first.product.name,
+                    "unit_id": first.unit_id, "unit_name": first.unit.name, "factor": f,
+                    "sold_qty": sold / f, "returned_qty": back / f, "can_return_base": sold - back,
+                    "unit_price_fils": round(sum(x.line_total_fils for x in sls) / sold * f) if sold else 0,
+                    "expiry_date": first.batch.expiry_date})
+        if len(out) >= limit:
+            break
+    return out
+
+
 @router.get("/next")
 def next_number(kind: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
     if kind not in KINDS:
@@ -153,6 +209,7 @@ def create_doc(body: DocIn, user: User = Depends(current_user), db: Session = De
 
     # check the lines and work out prices first
     prepared = []
+    claimed: dict[int, int] = {}  # sale line group -> base units returned by this document
     for i, ln in enumerate(body.lines, start=1):
         product = db.get(Product, ln.product_id)
         unit = db.get(ProductUnit, ln.unit_id)
@@ -162,13 +219,32 @@ def create_doc(body: DocIn, user: User = Depends(current_user), db: Session = De
             raise HTTPException(400, f"Line {i}: {product.name}: enter a quantity")
         if body.kind == "stock_in" and ln.expiry_date and ln.expiry_date < date.today():
             raise HTTPException(400, f"Line {i}: {product.name} is already expired ({ln.expiry_date:%d/%m/%Y})")
-        if ln.unit_price_fils is not None:
+        group = None
+        if body.kind == "sale_return":
+            # a return is only accepted against a real sale, for no more than was sold and not yet returned
+            sl = db.get(SaleLine, ln.sale_line_id) if ln.sale_line_id else None
+            if not sl:
+                raise HTTPException(400, f"Line {i}: {product.name}: choose the sale it was sold in")
+            if sl.product_id != product.id or sl.sale.status != "completed":
+                raise HTTPException(400, f"Line {i}: {product.name} is not in sale #{sl.sale_id}")
+            group = _sale_group(db, sl)
+            sold = sum(x.base_qty for x in group)
+            back = sum(_returned(db, [x.id for x in group]).values())
+            want = (ln.qty + ln.bonus_qty) * unit.factor
+            if want + claimed.get(group[0].id, 0) > sold - back:
+                left = sold - back
+                raise HTTPException(409, f"Line {i}: only {left} {product.base_unit_name} of {product.name} "
+                                         f"from sale #{sl.sale_id} can still be returned")
+            claimed[group[0].id] = claimed.get(group[0].id, 0) + want
+            # refund at the price paid in that sale (after its discount)
+            price = round(sum(x.line_total_fils for x in group) / sold * unit.factor) if sold else 0
+        elif ln.unit_price_fils is not None:
             price = ln.unit_price_fils
         elif body.kind == "sale_return":
             price = unit.sell_price_fils
         else:
             price = _latest_cost(db, product) * unit.factor
-        prepared.append((ln, product, unit, price, ln.qty * price))
+        prepared.append((ln, product, unit, price, ln.qty * price, group))
     gross = sum(p[4] for p in prepared)
     if body.discount_fils > gross:
         raise HTTPException(400, "The discount is bigger than the total")
@@ -181,23 +257,35 @@ def create_doc(body: DocIn, user: User = Depends(current_user), db: Session = De
     db.flush()
     total = tax = cost = 0
     disc_left = body.discount_fils
-    for n, (ln, product, unit, price, line_gross) in enumerate(prepared, start=1):
+    for n, (ln, product, unit, price, line_gross, group) in enumerate(prepared, start=1):
         share = disc_left if n == len(prepared) else (round(body.discount_fils * line_gross / gross) if gross else 0)
         disc_left -= share
         net = line_gross - share
         base_qty, base_bonus = ln.qty * unit.factor, ln.bonus_qty * unit.factor
-        if incoming:
+        if group:
+            # back into the batches it was sold from, the latest part of the sale first
+            left = base_qty + base_bonus
+            done = _returned(db, [x.id for x in group])
+            parts = []
+            for x in reversed(group):
+                room = x.base_qty - done.get(x.id, 0)
+                take = min(room, left)
+                if take > 0:
+                    parts.append((x.batch, take, x.id))
+                    done[x.id] = done.get(x.id, 0) + take
+                    left -= take
+        elif incoming:
             cost_per_base = round(price / unit.factor) if body.kind == "stock_in" else _latest_cost(db, product)
             if body.kind == "stock_in" and base_bonus:
                 cost_per_base = round(net / (base_qty + base_bonus))
             parts = [(_batch_in(db, body.kind, product, ln.expiry_date, cost_per_base, base_qty + base_bonus,
-                                body.supplier_id), base_qty + base_bonus)]
+                                body.supplier_id), base_qty + base_bonus, None)]
         else:
-            parts = _batches_out(db, product, base_qty + base_bonus, ln)
+            parts = [(b, q, None) for b, q in _batches_out(db, product, base_qty + base_bonus, ln)]
         whole = base_qty + base_bonus
         remaining = net
         charged_left = base_qty
-        for j, (batch, q) in enumerate(parts):
+        for j, (batch, q, sale_line_id) in enumerate(parts):
             part_total = remaining if j == len(parts) - 1 else round(net * q / whole)
             remaining -= part_total
             part_charged = min(q, charged_left)  # charged stock first, free (bonus) stock after
@@ -208,7 +296,7 @@ def create_doc(body: DocIn, user: User = Depends(current_user), db: Session = De
             move(db, batch, sign * q, body.kind, ref_type="doc", ref_id=doc.id, user_id=user.id,
                  note=f"{LABEL[body.kind]} {doc.doc_no}")
             db.add(StockDocLine(doc_id=doc.id, product_id=product.id, unit_id=unit.id, batch_id=batch.id,
-                                base_qty=q - part_bonus, bonus_base_qty=part_bonus, unit_price_fils=price,
+                                base_qty=q - part_bonus, bonus_base_qty=part_bonus, sale_line_id=sale_line_id, unit_price_fils=price,
                                 line_total_fils=part_total, tax_fils=line_tax, cost_fils=line_cost))
             tax += line_tax
             cost += line_cost

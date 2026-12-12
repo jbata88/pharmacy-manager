@@ -11,9 +11,15 @@ def stock(client, admin, setup):
 
 def doc(client, h, setup, kind, unit="strip", qty=1, **extra):
     line = {"product_id": setup["product"]["id"], "unit_id": setup["units"][unit], "qty": qty}
-    for k in ("bonus_qty", "unit_price_fils", "expiry_date", "batch_id"):
+    for k in ("bonus_qty", "unit_price_fils", "expiry_date", "batch_id", "sale_line_id"):
         if k in extra:
             line[k] = extra.pop(k)
+    if kind == "sale_return" and "sale_line_id" not in line:
+        # returns must point at a sale: take the newest sale of this item and unit
+        rows = client.get("/api/docs/returnable", headers=h, params={"q": setup["product"]["name"]}).json()
+        rows = [r for r in rows if r["unit_id"] == line["unit_id"]]
+        if rows:
+            line["sale_line_id"] = rows[0]["sale_line_id"]
     return client.post("/api/docs", headers=h, json={"kind": kind, "lines": [line], **extra})
 
 
@@ -38,14 +44,55 @@ def test_sale_return_adds_stock_refunds_cash_and_shows_on_close_day(client, admi
     assert client.get("/api/docs/next?kind=sale_return", headers=admin).json()["doc_no"] == 2
 
 
-def test_sale_return_with_new_expiry_creates_batch(client, admin, setup):
-    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 1)
-    exp2 = date.today() + timedelta(days=500)
-    r = doc(client, admin, setup, "sale_return", unit="box", qty=1, payment_method="card", expiry_date=str(exp2))
+def test_sale_return_goes_back_to_the_batch_it_was_sold_from(client, admin, setup):
+    exp = date.today() + timedelta(days=300)
+    buy(client, admin, setup, "A", exp, 1)
+    assert sell(client, admin, setup, 1, unit="box").status_code == 200
+    r = doc(client, admin, setup, "sale_return", unit="box", qty=1, payment_method="card",
+            expiry_date=str(date.today() + timedelta(days=500)))
     assert r.status_code == 200, r.text
-    assert r.json()["total_fils"] == 1400
+    assert r.json()["total_fils"] == 1400 and r.json()["lines"][0]["expiry_date"] == str(exp)
     batches = client.get(f"/api/stock/batches?product_id={setup['product']['id']}", headers=admin).json()
-    assert {b["expiry_date"]: b["qty_on_hand"] for b in batches}[str(exp2)] == 3
+    assert [(b["expiry_date"], b["qty_on_hand"]) for b in batches] == [(str(exp), 3)]
+
+
+def test_sale_return_needs_a_sale_and_no_more_than_was_sold(client, admin, setup):
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 2)  # 6 strips
+    pid = setup["product"]["id"]
+    line = {"product_id": pid, "unit_id": setup["units"]["strip"], "qty": 1}
+    # nothing sold yet: nothing to search, and a return without a sale is refused
+    assert client.get("/api/docs/returnable", headers=admin, params={"q": "panadol"}).json() == []
+    r = client.post("/api/docs", headers=admin, json={"kind": "sale_return", "payment_method": "cash", "lines": [line]})
+    assert r.status_code == 400 and "choose the sale" in r.text
+    # sell 3 strips with a 300 fils discount -> paid 400 a strip
+    s = client.post("/api/sales", headers=admin, json={"lines": [{**line, "qty": 3, "discount_fils": 300}]}).json()
+    rows = client.get("/api/docs/returnable", headers=admin, params={"q": "panadol"}).json()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["sale_id"] == s["id"] and row["sold_qty"] == 3 and row["returned_qty"] == 0
+    assert row["unit_price_fils"] == 400 and row["sold_at"] and row["cashier"]
+    # also found by receipt number and barcode
+    assert client.get("/api/docs/returnable", headers=admin, params={"q": f"#{s['id']}"}).json()[0]["sale_id"] == s["id"]
+    assert client.get("/api/docs/returnable", headers=admin, params={"q": "6291100000011"}).json()[0]["sale_id"] == s["id"]
+    sl = row["sale_line_id"]
+    r = client.post("/api/docs", headers=admin, json={"kind": "sale_return", "payment_method": "cash",
+                                                       "lines": [{**line, "qty": 2, "sale_line_id": sl}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["total_fils"] == 800  # refund at the price paid
+    assert r.json()["lines"][0]["sale_id"] == s["id"]
+    row = client.get("/api/docs/returnable", headers=admin, params={"q": "panadol"}).json()[0]
+    assert row["returned_qty"] == 2 and row["can_return_base"] == 1
+    # only one strip left to return, also across two lines of one document
+    r = client.post("/api/docs", headers=admin, json={"kind": "sale_return", "payment_method": "cash",
+                                                       "lines": [{**line, "sale_line_id": sl}, {**line, "sale_line_id": sl}]})
+    assert r.status_code == 409 and "only 1" in r.text
+    # a sale with returns cannot be voided (the stock is already back)
+    assert client.post(f"/api/sales/{s['id']}/void", headers=admin).status_code == 409
+    # a voided sale is not offered for returns
+    s2 = sell(client, admin, setup, 1).json()
+    assert client.post(f"/api/sales/{s2['id']}/void", headers=admin).status_code == 200
+    rows = client.get("/api/docs/returnable", headers=admin, params={"q": "panadol"}).json()
+    assert [r["sale_id"] for r in rows] == [s["id"]]
 
 
 def test_purchase_return_takes_named_expiry_even_if_expired(client, admin, setup):
@@ -91,6 +138,7 @@ def test_staff_can_enter_returns_but_closed_day_blocks(client, admin, setup):
     client.post("/api/users", headers=admin, json={"username": "doaa", "password": "secret1", "role": "user"})
     h = login(client, "doaa", "secret1")
     buy(client, admin, setup, "A", date.today() + timedelta(days=300), 1)
+    sell(client, admin, setup, 2)
     assert doc(client, h, setup, "sale_return", qty=1, payment_method="cash").status_code == 200
     client.post("/api/days/close", headers=admin, json={})
     assert doc(client, h, setup, "sale_return", qty=1, payment_method="cash").status_code == 423

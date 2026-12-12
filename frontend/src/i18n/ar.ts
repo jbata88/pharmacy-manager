@@ -1,6 +1,11 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Receipt": "الإيصال",
+"Sold on": "تاريخ البيع",
+"Returned": "المرتجع",
+"Only items that were sold can be returned: search by item name, code, barcode or receipt number (#12) and pick the sale. The price is what the customer paid; the stock goes back to the batch it was sold from.": "لا يُقبل إرجاع إلا لصنف تم بيعه: ابحث باسم الصنف أو الرمز أو الباركود أو رقم الإيصال (#12) واختر عملية البيع. السعر هو ما دفعه الزبون، ويعود المخزون إلى التشغيلة التي بيع منها.",
+"Search the sales: item name, code, barcode or receipt # (only sold items are listed)": "ابحث في المبيعات: اسم الصنف أو الرمز أو الباركود أو رقم الإيصال # (تظهر الأصناف المباعة فقط)",
 "Item (code or name)": "الصنف (الرمز أو الاسم)",
 "Split boxes into strips": "تقسيم العلب إلى أشرطة",
 "Boxes to split": "عدد العلب المراد تقسيمها",
