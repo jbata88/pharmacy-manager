@@ -1,6 +1,7 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"items have this code. Choose one:": "أصناف لها هذا الرمز. اختر واحداً:",
 "\" in these dates. Try \"All dates\".": "\" في هذه التواريخ. جرّب \"كل التواريخ\".",
 "\" was saved to your Downloads folder. Copy it to a USB drive or cloud folder.": "\" في مجلد التنزيلات. انسخه إلى ذاكرة USB أو مجلد سحابي.",
 "\"? All current data will be replaced by the data in this backup. A safety copy of the current data is saved first. Everyone will need to sign in again.": "\"؟ ستُستبدل كل البيانات الحالية ببيانات هذه النسخة. تُحفظ نسخة أمان من البيانات الحالية أولاً. سيحتاج الجميع لتسجيل الدخول من جديد.",

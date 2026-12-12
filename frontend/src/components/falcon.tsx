@@ -1,7 +1,7 @@
 /* Building blocks for the Falcon-style entry screens: the item entry row, Enter-to-next-field
    navigation, day/month/year expiry boxes, dealer fields and the totals footer. */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { api, ApiError, jod, type Product, type Supplier } from '../api'
+import { api, jod, type Product, type Supplier } from '../api'
 
 export type SearchMode = 'trade' | 'generic'
 
@@ -102,6 +102,7 @@ export function EntryRow({ mode, onPick, cols, codeRef, onNotFound, onCreate, di
   const [code, setCode] = useState(''); const [q, setQ] = useState(''); const [res, setRes] = useState<Product[]>([])
   const [sel, setSel] = useState(0); const [open, setOpen] = useState(false); const [searched, setSearched] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  const [choices, setChoices] = useState<Product[]>([])  // several items share the typed code: pick one
   useEffect(() => {
     if (!q.trim()) { setRes([]); setSearched(null); return }
     const t = setTimeout(() => api<Product[]>(`/products?q=${encodeURIComponent(q.trim())}&limit=40`).then(r => {
@@ -112,44 +113,48 @@ export function EntryRow({ mode, onPick, cols, codeRef, onNotFound, onCreate, di
     }), 150)
     return () => clearTimeout(t)
   }, [q, mode])
-  const pick = (p: Product) => { setQ(''); setRes([]); setOpen(false); setCode(''); onPick(p) }
+  const pick = (p: Product) => { setQ(''); setRes([]); setChoices([]); setOpen(false); setCode(''); onPick(p) }
+  // Enter or Tab in Item Code: a barcode or a short item code (for example V) brings the item straight away.
   const scan = async () => {
     const c = code.trim(); if (!c) return
     setCode('')
-    try { pick(await api<Product>(`/products/barcode/${encodeURIComponent(c)}`)) } catch (x) {
-      if (x instanceof ApiError && x.status === 404) {
-        // not a barcode: treat what was typed as a name search
-        if (!/^\d{6,}$/.test(c)) { setQ(c); setOpen(true); nameRef.current?.focus() } else onNotFound?.(c)
-      } else throw x
-    }
+    const found = await api<Product[]>(`/products/code/${encodeURIComponent(c)}`)
+    if (found.length === 1) return pick(found[0])
+    if (found.length > 1) { setQ(''); setChoices(found); setSel(0); setOpen(true); nameRef.current?.focus(); return }
+    // no item has this code: treat what was typed as a name search
+    if (!/^\d{6,}$/.test(c)) { setQ(c); setOpen(true); nameRef.current?.focus() } else onNotFound?.(c)
   }
+  const list = choices.length ? choices : res
   return <tr className="entry">
     <td><input ref={codeRef} className="g-in code" value={code} disabled={disabled} placeholder="Scan / code" autoComplete="off"
-      onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (code.trim()) scan(); else nameRef.current?.focus() } }} /></td>
+      onChange={e => setCode(e.target.value)} onKeyDown={e => {
+        if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey && code.trim())) { e.preventDefault(); e.stopPropagation(); if (code.trim()) scan(); else nameRef.current?.focus() }
+      }} /></td>
     <td className="namecell">
       <input ref={nameRef} className="g-in" value={q} disabled={disabled} autoComplete="off"
         placeholder={mode === 'generic' ? 'Type the generic (scientific) name' : 'Type the trade name'}
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onChange={e => { setQ(e.target.value); setOpen(true) }}
+        onChange={e => { setQ(e.target.value); setChoices([]); setOpen(true) }}
         onKeyDown={e => {
-          if (e.key === 'Escape') { setOpen(false); setQ('') }
-          if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, res.length - 1)) }
+          if (e.key === 'Escape') { setOpen(false); setQ(''); setChoices([]) }
+          if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, list.length - 1)) }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(s - 1, 0)) }
           if (e.key === 'Enter') {
             e.preventDefault(); e.stopPropagation()
-            if (res[sel]) pick(res[sel]); else if (q.trim() && searched === q.trim()) { if (onCreate) onCreate(q.trim()); else onNotFound?.(q.trim()) }
+            if (list[sel]) pick(list[sel]); else if (q.trim() && searched === q.trim()) { if (onCreate) onCreate(q.trim()); else onNotFound?.(q.trim()) }
           }
         }} />
-      {open && q.trim() !== '' && searched !== null && <ul className="dropdown">
-        {res.length === 0 && <li className="hint">No item matches "{searched}"{mode === 'generic' ? ' by generic name' : ''}.</li>}
-        {res.map((p, i) => <li key={p.id} className={i === sel ? 'sel' : ''} onMouseDown={() => pick(p)}>
+      {open && (choices.length > 0 || (q.trim() !== '' && searched !== null)) && <ul className="dropdown">
+        {choices.length > 0 && <li className="hint">{choices.length} items have this code. Choose one:</li>}
+        {!choices.length && res.length === 0 && <li className="hint">No item matches "{searched}"{mode === 'generic' ? ' by generic name' : ''}.</li>}
+        {list.map((p, i) => <li key={p.id} className={i === sel ? 'sel' : ''} onMouseDown={() => pick(p)}>
           {mode === 'generic' ? <><b>{p.generic_name}</b> <span className="muted">{p.name} {p.strength}</span></>
             : <><b>{p.name}</b> <span className="muted">{p.generic_name} {p.strength}</span></>}
           <span className={`right ${showStock && p.sellable_qty <= 0 ? 'bad-text' : ''}`}>
             {showStock ? (p.sellable_qty > 0 ? `stock ${p.sellable_qty} ${p.base_unit_name}` : p.qty_on_hand > 0 ? 'only expired stock' : 'no stock') + ' · ' : ''}
             {p.units.map(u => `${u.name} ${jod(u.sell_price_fils)}`).join(' · ')}</span>
         </li>)}
-        {onCreate && <li className="create" onMouseDown={() => { const t = q.trim(); setQ(''); setOpen(false); onCreate(t) }}>+ Create new item "{q.trim()}"</li>}
+        {onCreate && !choices.length && <li className="create" onMouseDown={() => { const t = q.trim(); setQ(''); setOpen(false); onCreate(t) }}>+ Create new item "{q.trim()}"</li>}
       </ul>}
     </td>
     {Array.from({ length: cols }, (_, i) => <td key={i} />)}

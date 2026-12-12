@@ -86,3 +86,17 @@ def test_price_range_search(client, admin, setup):
     assert names(client.get("/api/products?min_price_fils=1000&max_price_fils=2000", headers=admin)) == ["Panadol 500mg"]
     assert names(client.get("/api/products?max_price_fils=300", headers=admin)) == ["Cheap"]
     assert names(client.get("/api/products?min_price_fils=450&max_price_fils=550", headers=admin)) == ["Panadol 500mg"]  # strip 500
+
+
+def test_short_item_code_lookup(client, admin, setup):
+    unit = lambda: [{"name": "box", "factor": 1, "sell_price_fils": 1000}]  # noqa: E731
+    client.post("/api/products", headers=admin, json={"name": "Voltfast", "units": unit(), "barcodes": ["V", "8000000000017"]})
+    client.post("/api/products", headers=admin, json={"name": "Vitamin small", "units": unit(), "barcodes": ["v"]})
+    client.post("/api/products", headers=admin, json={"name": "Aspirin", "units": unit(), "barcodes": ["AS"]})
+    names = lambda code: [p["name"] for p in client.get(f"/api/products/code/{code}", headers=admin).json()]  # noqa: E731
+    assert names("V") == ["Voltfast"]            # exact code wins
+    assert names("v") == ["Vitamin small"]
+    assert names("as") == ["Aspirin"]            # capitals do not matter when there is no exact match
+    assert names("6291100000011") == ["Panadol 500mg"]
+    assert names("ZZ") == []
+    assert client.get("/api/products/barcode/as", headers=admin).json()["name"] == "Aspirin"

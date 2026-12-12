@@ -76,12 +76,34 @@ def search_products(q: str = "", include_inactive: bool = False, in_stock: bool 
     return [to_out(db, p) for p in rows]
 
 
+def _by_code(db: Session, code: str) -> list[Product]:
+    """Items whose barcode or item code is exactly `code`. A case-sensitive match wins
+    (so V and v can be different items); otherwise capitals do not matter."""
+    code = code.strip()
+    if not code:
+        return []
+    bc = db.scalar(select(Barcode).where(Barcode.code == code))
+    if bc:
+        return [bc.product]
+    rows = db.scalars(select(Barcode).where(func.lower(Barcode.code) == code.lower()).order_by(Barcode.id)).all()
+    seen: dict[int, Product] = {}
+    for b in rows:
+        seen.setdefault(b.product_id, b.product)
+    return sorted(seen.values(), key=lambda p: (not p.active, p.name.lower()))
+
+
 @router.get("/barcode/{code}", response_model=ProductOut)
 def by_barcode(code: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
-    bc = db.scalar(select(Barcode).where(Barcode.code == code.strip()))
-    if not bc:
+    found = _by_code(db, code)
+    if not found:
         raise HTTPException(404, "Barcode not found")
-    return to_out(db, bc.product)
+    return to_out(db, found[0])
+
+
+@router.get("/code/{code}", response_model=list[ProductOut])
+def by_code(code: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Item Code cell: every item with this exact code (scanned barcode or short Falcon code such as V)."""
+    return [to_out(db, p) for p in _by_code(db, code)]
 
 
 @router.get("/{product_id}", response_model=ProductOut)
