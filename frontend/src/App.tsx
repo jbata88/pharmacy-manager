@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth'
+import { LangSwitch } from './components/LangSwitch'
 import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
 import SalePage from './pages/Sale'
@@ -81,6 +82,7 @@ export default function App() {
         <NavLink to="/password">Change password</NavLink>
         <button className="link" onClick={logout}>Sign out</button>
         <button className="link" onClick={shutdown}>Shut down app</button>
+        <LangSwitch />
       </nav>
       <main>
         {admin && backupWarning && <div className="error">Backup problem: {backupWarning} <NavLink to="/backup">Open Backup page</NavLink></div>}

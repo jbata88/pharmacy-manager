@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, dmy, fmtTime, jod, localDate, toFils, type Product, type Supplier } from '../api'
 import { ItemLookup } from './Products'
+import { t } from '../i18n'
 
 type UserRef = { id: number; name: string; username: string }
 type TallyStatus = { user_id: number; user_name: string; date: string; since: string; sales_count: number; cash_sales_fils: number; card_fils: number
@@ -13,7 +14,7 @@ type Tally = { id: number; user_name: string; to_user_name: string; created_at: 
 /** Save rows as a CSV file that Excel opens (UTF-8 with BOM). */
 function exportCsv(name: string, header: string[], rows: (string | number | null | undefined)[][]) {
   const esc = (v: string | number | null | undefined) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
-  const csv = '﻿' + [header, ...rows].map(r => r.map(esc).join(',')).join('\r\n')
+  const csv = '﻿' + [header.map(t), ...rows].map(r => r.map(esc).join(',')).join('\r\n')
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }

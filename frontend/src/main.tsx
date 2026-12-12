@@ -4,6 +4,9 @@ import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App'
 import { AuthProvider } from './auth'
+import { startI18n } from './i18n'
+
+startI18n()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
