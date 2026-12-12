@@ -79,7 +79,7 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     { code: '6291100000011', alt: 'P', name: 'PANADOL 500MG 24TAB', generic: 'Paracetamol', cost: '0.900', price: '1.150', size: '2', small: '0.600', tax: '0' },
     { code: '5000123456789', alt: 'AUG', name: 'AUGMENTIN 1G 14TAB', generic: 'Amoxicillin + Clavulanic acid', cost: '3.900', price: '5.850', size: '1', tax: '0', rx: true },
     { code: '5000158062320', alt: 'N', name: 'NEUROFEN 400MG 20TAB', generic: 'Ibuprofen', cost: '1.500', price: '2.250', size: '1', tax: '0' },
-    { code: '8000000000017', alt: 'V', name: 'VOLTFAST 50MG 9SACHET', generic: 'Diclofenac potassium', cost: '2.000', price: '3.100', size: '1', tax: '0' },
+    { code: '8000000000017', alt: 'V', name: 'VOLTFAST 50MG 9SACHET', generic: 'Diclofenac potassium', cost: '2.000', price: '3.100', size: '1', tax: '0', qr: '01080000000000171728063010VF1' },
     { code: '6290000000999', alt: 'SUN', name: 'SUNBLOCK SPF50 CREAM', generic: 'Sunscreen', cost: '6.000', price: '9.500', size: '1', tax: '16' },
   ]
   await step('Dealers & items', 'Add 5 items on the Add item tab (barcode + short code, box/strip, tax, prescription)', async () => {
@@ -88,6 +88,7 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
       await F(pg, 'Dealer No').fill('1'); await F(pg, 'Item Code').fill(it.code); await F(pg, 'Alternate Code').fill(it.alt); await F(pg, 'Item Name').fill(it.name)
       await F(pg, 'Generic Name').fill(it.generic); await F(pg, 'Tax Perc %').fill(it.tax); await F(pg, 'Order Level').fill('3'); await F(pg, 'Location').fill('A1')
       await F(pg, 'Unit Size').fill(it.size)
+      if (it.qr) await F(pg, 'QR Code').fill(it.qr)
       if (it.size !== '1') { await F(pg, 'Small unit').selectOption({ label: 'Strip' }); await FS(pg, 'Sale Price').nth(1).fill(it.small) }
       await FS(pg, 'Cost Price').first().fill(it.cost); await FS(pg, 'Sale Price').first().fill(it.price)
       if (it.rx) await pg.locator('label.check:has-text("Prescription only") input').check()
@@ -255,6 +256,18 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
   })
 
   // ---------------------------------------------------------------- returns and vouchers
+  await step('Dealers & items', 'QR code and barcode: either one finds the item; a QR fills expiry and batch on Purchase', async () => {
+    const v = (await api(pg, '/products/code/V')).body[0]; expect(v.qr_codes?.[0] === '01080000000000171728063010VF1', 'QR not saved: ' + JSON.stringify(v.qr_codes))
+    const clear = () => pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
+    await clear(); await go(pg, '/sale'); await scanCode(pg, '01080000000000171729123110VF2')  // another pack of Voltfast
+    let names = await lineNames(pg); expect(names.some(n => n.includes('VOLTFAST')), 'sale QR: ' + names.join() + (await msgs(pg)).join())
+    await clear(); await go(pg, '/purchases'); await scanCode(pg, '01062911000000111728053110LOT9')  // Panadol only has its normal barcode
+    names = await lineNames(pg); expect(names.some(n => n.includes('PANADOL')), 'purchase QR: ' + names.join() + (await msgs(pg)).join())
+    const row = pg.locator('table.fgrid tbody tr.line').first()
+    const vals = await row.locator('input').evaluateAll(els => els.map(e => e.value))
+    expect(vals.includes('31/05/2028') && vals.includes('LOT9'), 'expiry/batch from QR: ' + vals.join('|'))
+    await shot(pg, 'en', 'purchase-qr'); await clear()
+  })
   await step('Returns & vouchers', 'Return Sales search lists only sold items, with the date and time of the sale', async () => {
     await go(pg, '/return-sales')
     await pg.locator('tr.entry input.sold-search').fill('SUNBLOCK'); await pg.waitForTimeout(700)

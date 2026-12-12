@@ -94,6 +94,7 @@ class ProductIn(BaseModel):
     remarks: str = ""
     units: list[UnitIn] = Field(min_length=1)
     barcodes: list[str] = []
+    qr_codes: list[str] | None = None  # None: keep the item's QR codes as they are
 
 
 class ProductOut(ORM):
@@ -120,6 +121,7 @@ class ProductOut(ORM):
     remarks: str = ""
     units: list[UnitOut]
     barcodes: list[str]
+    qr_codes: list[str] = []
     qty_on_hand: int = 0  # all stock, including expired batches
     sellable_qty: int = 0  # unexpired stock only
     nearest_expiry: date | None = None  # earliest expiry among unexpired stock

@@ -5,7 +5,7 @@ export type Product = {
   base_unit_name: string; tax_rate_bp: number; reorder_level: number; prescription_only: boolean; active: boolean
   supplier_id: number | null; cost_price_fils: number; location: string; expiry_warning_days: number; classification: string
   dosage: string; precautions: string; interactions: string; remarks: string
-  units: Unit[]; barcodes: string[]; qty_on_hand: number; sellable_qty: number; nearest_expiry: string | null
+  units: Unit[]; barcodes: string[]; qr_codes?: string[]; qty_on_hand: number; sellable_qty: number; nearest_expiry: string | null
 }
 export type Supplier = { id: number; name: string; phone: string; notes: string; active: boolean; invoice_count?: number }
 export type Batch = { id: number; product_id: number; product_name: string; batch_no: string; expiry_date: string | null; qty_on_hand: number; cost_per_base_fils: number; days_to_expiry: number | null }
@@ -73,3 +73,32 @@ export type Sold = { sale_line_id: number; sale_id: number; sold_at: string; cas
 /** 2026-12-12T14:05:33 -> 12/12/2026 14:05 */
 export const dmyhm = (iso: string | null | undefined) => iso ? `${dmy(iso)} ${iso.slice(11, 16)}` : ''
 export type StockDoc = { id: number; kind: string; label: string; doc_no: number; doc_date: string; payment_method: string; supplier_id: number | null; supplier_name: string; party: string; original_no: string; notes: string; discount_fils: number; total_fils: number; tax_fils: number; user_name: string; created_at: string; lines: DocLine[] }
+
+/** GS1 QR / DataMatrix code on a pack: 01 = GTIN (14 digits), 17 = expiry YYMMDD, 10 = batch, 21 = serial.
+ *  Returns {} for a code that is not GS1 (a normal barcode or a short item code). Same rules as backend/app/gs1.py. */
+export function parseGs1(code: string): { gtin?: string; expiry?: string; batch?: string } {
+  const GS = '\x1d'
+  let s = code.trim()
+  for (const pre of [']d2', ']Q3', ']C1', ']e0']) if (s.startsWith(pre)) { s = s.slice(pre.length); break }
+  while (s.startsWith(GS)) s = s.slice(1)
+  if (!/^01\d{14}/.test(s)) return {}
+  const FIXED: Record<string, number> = { '01': 14, '02': 14, '11': 6, '12': 6, '13': 6, '15': 6, '16': 6, '17': 6, '20': 2 }
+  const VAR = new Set(['10', '21', '22', '30', '240', '241', '710', '711', '712', '713', '714', '715'])
+  const out: { gtin?: string; expiry?: string; batch?: string } = {}
+  let i = 0
+  while (i < s.length) {
+    if (s[i] === GS) { i++; continue }
+    const ai = [s.slice(i, i + 2), s.slice(i, i + 3)].find(a => a in FIXED || VAR.has(a))
+    if (!ai) break
+    i += ai.length
+    let val: string
+    if (ai in FIXED) { val = s.slice(i, i + FIXED[ai]); i += FIXED[ai] } else { let e = s.indexOf(GS, i); if (e < 0) e = s.length; val = s.slice(i, e).slice(0, 20); i = e }
+    if (ai === '01') out.gtin = val
+    else if (ai === '10') out.batch = val
+    else if (ai === '17' && /^\d{6}$/.test(val)) {
+      const y = 2000 + +val.slice(0, 2), m = +val.slice(2, 4); let d = +val.slice(4, 6)
+      if (m >= 1 && m <= 12) { if (d === 0) d = new Date(y, m, 0).getDate(); out.expiry = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` }
+    }
+  }
+  return out
+}

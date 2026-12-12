@@ -102,6 +102,34 @@ def test_short_item_code_lookup(client, admin, setup):
     assert client.get("/api/products/barcode/as", headers=admin).json()["name"] == "Aspirin"
 
 
+def test_qr_code_and_barcode_both_find_the_item(client, admin, setup):
+    from urllib.parse import quote
+    from app.gs1 import parse
+    unit = [{"name": "box", "factor": 1, "sell_price_fils": 1000}]
+    qr = "0108000000000017172805311" + "0B77\x1d21SN0001"  # GTIN of 8000000000017, expiry 31/05/2028, batch B77
+    p = client.post("/api/products", headers=admin, json={"name": "Voltfast", "units": unit, "barcodes": ["V", "8000000000017"],
+                                                          "qr_codes": [qr]}).json()
+    assert p["barcodes"] == ["8000000000017", "V"] and p["qr_codes"] == [qr]
+    names = lambda code: [x["name"] for x in client.get(f"/api/products/code/{quote(code, safe='')}", headers=admin).json()]  # noqa: E731
+    assert names(qr) == ["Voltfast"]                        # the saved QR
+    other_pack = "]d2010800000000001717290228" + "10C12\x1d21SN0002"   # another pack: other expiry, batch and serial
+    assert names(other_pack) == ["Voltfast"]                # found by the GTIN inside
+    assert names("8000000000017") == ["Voltfast"] and names("V") == ["Voltfast"]
+    # Panadol only has its normal barcode; its pack QR still finds it
+    assert names("0106291100000011172812311" + "0X") == ["Panadol 500mg"]
+    assert parse(other_pack)["expiry"].isoformat() == "2029-02-28" and parse(other_pack)["batch"] == "C12"
+    # a QR with slashes (a web address) can be saved and scanned too
+    url = "https://example.com/p/123"
+    p = client.put(f"/api/products/{p['id']}", headers=admin, json={**{k: p[k] for k in ("name", "units")}, "barcodes": p["barcodes"], "qr_codes": [url]}).json()
+    assert p["qr_codes"] == [url] and names(url) == ["Voltfast"]
+    # changing the item without sending QR codes keeps them
+    p = client.put(f"/api/products/{p['id']}", headers=admin, json={**{k: p[k] for k in ("name", "units")}, "barcodes": p["barcodes"]}).json()
+    assert p["qr_codes"] == [url]
+    # another item cannot take the same QR
+    r = client.post("/api/products", headers=admin, json={"name": "X", "units": unit, "qr_codes": [url]})
+    assert r.status_code == 409
+
+
 def test_split_boxes_into_strips(client, admin, setup):
     p = client.post("/api/products", headers=admin, json={"name": "Voltfast", "units": [{"name": "box", "factor": 1, "sell_price_fils": 3000}],
                                                           "barcodes": ["V"], "reorder_level": 2, "cost_price_fils": 2000}).json()

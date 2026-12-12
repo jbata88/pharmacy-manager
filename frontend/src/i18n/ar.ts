@@ -1,6 +1,9 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"QR Code": "رمز QR",
+"QR code": "رمز QR",
+"Scan the QR code on the pack (optional)": "امسح رمز QR الموجود على العبوة (اختياري)",
 "Type the item name (only sold items are listed)": "اكتب اسم الصنف (تظهر الأصناف المباعة فقط)",
 "The search did not work": "لم ينجح البحث",
 "Receipt": "الإيصال",

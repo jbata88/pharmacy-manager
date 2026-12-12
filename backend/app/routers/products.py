@@ -23,9 +23,10 @@ def to_out(db: Session, p: Product) -> ProductOut:
                (Batch.expiry_date.is_(None)) | (Batch.expiry_date >= today))
     ).one()
     return ProductOut.model_validate({
-        **{c: getattr(p, c) for c in ProductOut.model_fields if hasattr(p, c) and c not in ("barcodes", "units")},
+        **{c: getattr(p, c) for c in ProductOut.model_fields if hasattr(p, c) and c not in ("barcodes", "qr_codes", "units")},
         "units": p.units,
-        "barcodes": [b.code for b in p.barcodes],
+        "barcodes": [b.code for b in p.barcodes if b.kind != "qr"],
+        "qr_codes": [b.code for b in p.barcodes if b.kind == "qr"],
         "qty_on_hand": qty,
         "sellable_qty": sellable,
         "nearest_expiry": nearest,
@@ -40,13 +41,24 @@ def _validate(body: ProductIn) -> None:
         raise HTTPException(400, "Unit names must be different")
 
 
-def _set_barcodes(db: Session, p: Product, codes: list[str]) -> None:
-    codes = sorted({c.strip() for c in codes if c.strip()})
-    taken = db.scalars(select(Barcode).where(Barcode.code.in_(codes), Barcode.product_id != (p.id or 0))).first()
+def _set_barcodes(db: Session, p: Product, codes: list[str], qr_codes: list[str] | None = None) -> None:
+    """Normal barcodes / item codes, and QR codes (kept as scanned; a QR is found again by the GTIN inside it)."""
+    kinds = {c.strip(): "barcode" for c in codes if c.strip()}
+    if qr_codes is None:  # caller did not send QR codes: keep the ones the item has
+        qr_codes = [b.code for b in p.barcodes if b.kind == "qr"]
+    for c in qr_codes:
+        if c.strip():
+            kinds.setdefault(c.strip(), "qr")
+    taken = db.scalars(select(Barcode).where(Barcode.code.in_(list(kinds)), Barcode.product_id != (p.id or 0))).first()
     if taken:
         raise HTTPException(409, f"Barcode {taken.code} already belongs to another product")
     keep = {b.code: b for b in p.barcodes}
-    p.barcodes = [keep.get(c) or Barcode(code=c) for c in codes]
+    out = []
+    for c in sorted(kinds):
+        b = keep.get(c) or Barcode(code=c)
+        b.kind = kinds[c]
+        out.append(b)
+    p.barcodes = out
 
 
 @router.get("", response_model=list[ProductOut])
@@ -86,13 +98,19 @@ def _by_code(db: Session, code: str) -> list[Product]:
     if bc:
         return [bc.product]
     rows = db.scalars(select(Barcode).where(func.lower(Barcode.code) == code.lower()).order_by(Barcode.id)).all()
+    if not rows:
+        # a QR / DataMatrix scan (or a barcode) of a pack: match the product number (GTIN) inside it
+        from ..gs1 import gtin_of
+        g = gtin_of(code)
+        if g:
+            rows = db.scalars(select(Barcode).where(Barcode.gtin == g).order_by(Barcode.id)).all()
     seen: dict[int, Product] = {}
     for b in rows:
         seen.setdefault(b.product_id, b.product)
     return sorted(seen.values(), key=lambda p: (not p.active, p.name.lower()))
 
 
-@router.get("/barcode/{code}", response_model=ProductOut)
+@router.get("/barcode/{code:path}", response_model=ProductOut)
 def by_barcode(code: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
     found = _by_code(db, code)
     if not found:
@@ -100,7 +118,7 @@ def by_barcode(code: str, _: User = Depends(current_user), db: Session = Depends
     return to_out(db, found[0])
 
 
-@router.get("/code/{code}", response_model=list[ProductOut])
+@router.get("/code/{code:path}", response_model=list[ProductOut])
 def by_code(code: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
     """Item Code cell: every item with this exact code (scanned barcode or short Falcon code such as V)."""
     return [to_out(db, p) for p in _by_code(db, code)]
@@ -128,14 +146,14 @@ def alternatives(product_id: int, _: User = Depends(current_user), db: Session =
 @router.post("", response_model=ProductOut)
 def create_product(body: ProductIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
     _validate(body)
-    data = body.model_dump(exclude={"units", "barcodes"})
+    data = body.model_dump(exclude={"units", "barcodes", "qr_codes"})
     p = Product(**data, units=[ProductUnit(name=u.name.strip(), factor=u.factor, sell_price_fils=u.sell_price_fils)
                                for u in body.units])
     base = next(u for u in body.units if u.factor == 1)
     p.base_unit_name = base.name.strip()
     db.add(p)
     db.flush()
-    _set_barcodes(db, p, body.barcodes)
+    _set_barcodes(db, p, body.barcodes, body.qr_codes)
     audit(db, admin, "create_product", "product", p.id, p.name)
     db.commit()
     return to_out(db, p)
@@ -148,7 +166,7 @@ def update_product(product_id: int, body: ProductIn, admin: User = Depends(admin
         raise HTTPException(404, "Product not found")
     _validate(body)
     changes = []
-    for k, v in body.model_dump(exclude={"units", "barcodes"}).items():
+    for k, v in body.model_dump(exclude={"units", "barcodes", "qr_codes"}).items():
         if getattr(p, k) != v:
             changes.append(f"{k}: {getattr(p, k)} -> {v}")
             setattr(p, k, v)
@@ -180,7 +198,7 @@ def update_product(product_id: int, body: ProductIn, admin: User = Depends(admin
         else:
             p.units.append(ProductUnit(name=u.name.strip(), factor=u.factor, sell_price_fils=u.sell_price_fils))
     p.base_unit_name = next(u.name.strip() for u in body.units if u.factor == 1)
-    _set_barcodes(db, p, body.barcodes)
+    _set_barcodes(db, p, body.barcodes, body.qr_codes)
     if changes:
         audit(db, admin, "update_product", "product", p.id, "; ".join(changes))
     db.commit()

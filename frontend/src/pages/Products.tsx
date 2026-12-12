@@ -65,19 +65,19 @@ export function ItemLookup({ onPick, autoFocus = true }: { onPick: (p: Product) 
 
 /* ---------- the item card form ---------- */
 type Form = {
-  id?: number; supplier_id: number; code: string; alt: string; name: string; cost: string; price: string; reorder: string; location: string
+  id?: number; supplier_id: number; code: string; alt: string; qr: string; name: string; cost: string; price: string; reorder: string; location: string
   tax: string; warn: string; generic_name: string; manufacturer: string; category: string; classification: string; dosage: string
   precautions: string; interactions: string; remarks: string; strength: string; form: string; rx: boolean; active: boolean
   bigName: string; size: string; smallName: string; smallPrice: string; bigId?: number; smallId?: number
   extraUnits: { id?: number; name: string; factor: number; sell_price_fils: number }[]; stock: number
 }
-const blank = (): Form => ({ supplier_id: 0, code: '', alt: '', name: '', cost: '', price: '', reorder: '0', location: '', tax: '0', warn: '0',
+const blank = (): Form => ({ supplier_id: 0, code: '', alt: '', qr: '', name: '', cost: '', price: '', reorder: '0', location: '', tax: '0', warn: '0',
   generic_name: '', manufacturer: '', category: '', classification: '', dosage: '', precautions: '', interactions: '', remarks: '', strength: '',
   form: '', rx: false, active: true, bigName: 'box', size: '1', smallName: 'strip', smallPrice: '', extraUnits: [], stock: 0 })
 const toForm = (p: Product): Form => {
   const sorted = [...p.units].sort((a, b) => a.factor - b.factor)
   const small = sorted[0]; const big = sorted[sorted.length - 1]
-  return { id: p.id, supplier_id: p.supplier_id ?? 0, code: p.barcodes[0] ?? '', alt: p.barcodes.slice(1).join(', '), name: p.name,
+  return { id: p.id, supplier_id: p.supplier_id ?? 0, code: p.barcodes[0] ?? '', alt: p.barcodes.slice(1).join(', '), qr: p.qr_codes?.[0] ?? '', name: p.name,
     cost: p.cost_price_fils ? jod(p.cost_price_fils * big.factor) : '', price: jod(big.sell_price_fils), reorder: String(p.reorder_level),
     location: p.location, tax: String(p.tax_rate_bp / 100), warn: String(p.expiry_warning_days), generic_name: p.generic_name,
     manufacturer: p.manufacturer, category: p.category, classification: p.classification, dosage: p.dosage, precautions: p.precautions,
@@ -119,6 +119,7 @@ function ItemForm({ suppliers, initial, onSaved, title }: { suppliers: Supplier[
       location: f.location, expiry_warning_days: parseInt(f.warn || '0') || 0, classification: f.classification, dosage: f.dosage,
       precautions: f.precautions, interactions: f.interactions, remarks: f.remarks, units,
       barcodes: [f.code, ...f.alt.split(/[,\s]+/)].map(s => s.trim()).filter(Boolean),
+      qr_codes: f.qr.trim() ? [f.qr.trim()] : [],
     }
     try {
       const p = await api<Product>(f.id ? `/products/${f.id}` : '/products', { method: f.id ? 'PUT' : 'POST', body })
@@ -138,6 +139,9 @@ function ItemForm({ suppliers, initial, onSaved, title }: { suppliers: Supplier[
     </div>
     <div className="f-grid2">
       {T('Item Code', 'code')}{T('Alternate Code', 'alt')}
+      <label className="f-field span2"><span>QR Code</span>
+        <input value={f.qr} placeholder="Scan the QR code on the pack (optional)" onChange={e => set({ qr: e.target.value })}
+          onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} /></label>
       {T('Item Name', 'name', 'span2')}
       {T(`Cost Price (per ${f.bigName})`, 'cost')}{T(`Sale Price (per ${f.bigName})`, 'price')}
       {T('Order Level', 'reorder')}{T('Location', 'location')}

@@ -22,6 +22,16 @@ def init_db() -> None:
     Base.metadata.create_all(engine)
     add_missing_columns(engine)
     with SessionLocal() as db:
+        # codes saved before QR support: work out the GTIN so a QR scan finds them too
+        from .gs1 import gtin_of, parse
+        from .models import Barcode
+        for b in db.scalars(select(Barcode).where(Barcode.gtin.is_(None))).all():
+            g = gtin_of(b.code)
+            if g:
+                b.gtin = g
+                if parse(b.code) and len(b.code.strip()) > 16:
+                    b.kind = "qr"
+        db.commit()
         if not db.scalar(select(User).limit(1)):
             # First run: one admin account that must change its password at first sign-in.
             db.add(User(username="admin", full_name="Administrator", role="admin",

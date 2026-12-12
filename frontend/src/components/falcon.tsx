@@ -1,7 +1,7 @@
 /* Building blocks for the Falcon-style entry screens: the item entry row, Enter-to-next-field
    navigation, day/month/year expiry boxes, dealer fields and the totals footer. */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { api, jod, type Product, type Supplier } from '../api'
+import { api, jod, parseGs1, type Product, type Supplier } from '../api'
 
 export type SearchMode = 'trade' | 'generic'
 
@@ -130,7 +130,7 @@ export function ExpiryInput({ value, onChange, nav = true }: { value: string; on
 }
 
 type EntryProps = {
-  mode: SearchMode; onPick: (p: Product) => void; cols: number  // empty cells after Item Name
+  mode: SearchMode; onPick: (p: Product, code?: string) => void; cols: number  // empty cells after Item Name
   codeRef: RefObject<HTMLInputElement>; onNotFound?: (text: string) => void; onCreate?: (text: string) => void
   disabled?: boolean; showStock?: boolean
 }
@@ -151,16 +151,17 @@ export function EntryRow({ mode, onPick, cols, codeRef, onNotFound, onCreate, di
     }), 150)
     return () => clearTimeout(t)
   }, [q, mode])
-  const pick = (p: Product) => { setQ(''); setRes([]); setChoices([]); setOpen(false); setCode(''); onPick(p) }
+  const [scanned, setScanned] = useState('')  // the code that was scanned, passed on with the item (a QR code can carry expiry and batch)
+  const pick = (p: Product, c = scanned) => { setQ(''); setRes([]); setChoices([]); setOpen(false); setCode(''); setScanned(''); onPick(p, c || undefined) }
   // Enter or Tab in Item Code: a barcode or a short item code (for example V) brings the item straight away.
   const scan = async () => {
     const c = code.trim(); if (!c) return
     setCode('')
     const found = await api<Product[]>(`/products/code/${encodeURIComponent(c)}`)
-    if (found.length === 1) return pick(found[0])
-    if (found.length > 1) { setQ(''); setChoices(found); setSel(0); setOpen(true); nameRef.current?.focus(); return }
+    if (found.length === 1) return pick(found[0], c)
+    if (found.length > 1) { setScanned(c); setQ(''); setChoices(found); setSel(0); setOpen(true); nameRef.current?.focus(); return }
     // no item has this code: treat what was typed as a name search
-    if (!/^\d{6,}$/.test(c)) { setQ(c); setOpen(true); nameRef.current?.focus() } else onNotFound?.(c)
+    if (!/^\d{6,}$/.test(c) && !parseGs1(c).gtin) { setQ(c); setOpen(true); nameRef.current?.focus() } else onNotFound?.(c)
   }
   const list = choices.length ? choices : res
   return <tr className="entry">

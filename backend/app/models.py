@@ -109,7 +109,21 @@ class Barcode(Base):
     code: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
     unit_id: Mapped[int | None] = mapped_column(ForeignKey("product_units.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(10), default="barcode")  # barcode | qr
+    gtin: Mapped[str | None] = mapped_column(String(14), nullable=True, index=True)  # set from the code (see gs1.py)
     product: Mapped[Product] = relationship(back_populates="barcodes")
+
+
+from sqlalchemy import event  # noqa: E402
+
+
+@event.listens_for(Barcode, "before_insert")
+@event.listens_for(Barcode, "before_update")
+def _barcode_gtin(_mapper, _conn, b: "Barcode") -> None:
+    from .gs1 import gtin_of, parse
+    b.gtin = gtin_of(b.code)
+    if b.kind is None:  # imported codes (Falcon, drug list): a full GS1 pack code is a QR / DataMatrix code
+        b.kind = "qr" if parse(b.code) and len(b.code.strip()) > 16 else "barcode"
 
 
 class Batch(Base):

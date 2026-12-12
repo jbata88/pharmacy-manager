@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { api, ApiError, dmy, jod, localDate, toFils, type Product, type Purchase, type Supplier } from '../api'
+import { api, ApiError, dmy, jod, localDate, toFils, type Product, type Purchase, type Supplier, parseGs1 } from '../api'
 import { useAuth } from '../auth'
 import QuickProduct from '../components/QuickProduct'
 import { DealerFields, DocFooter, DocHead, EntryRow, ExpiryInput, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
@@ -28,15 +28,16 @@ export default function Purchases() {
   useEffect(() => { api<Supplier[]>('/suppliers').then(s => setSuppliers(s.filter(x => x.active))); load() }, [])
   const nextNo = (list[0]?.id ?? 0) + 1
 
-  const add = (p: Product) => {
+  const add = (p: Product, code?: string) => {
     setErr(''); setSaved(null)
     const unit = p.units[p.units.length - 1]
     const cost = p.cost_price_fils ? jod(p.cost_price_fils * unit.factor) : ''
-    setLines(ls => [...ls, { product: p, unitId: unit.id!, qty: 1, bonus: 0, cost, batch: '', expiry: '', price: '', disc: '' }])
+    const qr = code ? parseGs1(code) : {}  // a pack's QR code carries its expiry and batch
+    setLines(ls => [...ls, { product: p, unitId: unit.id!, qty: 1, bonus: 0, cost, batch: qr.batch ?? '', expiry: qr.expiry ?? '', price: '', disc: '' }])
     focusLastLine(table)
   }
   const scan = async (c: string) => {
-    try { add(await api<Product>(`/products/barcode/${encodeURIComponent(c)}`)) } catch (x) {
+    try { add(await api<Product>(`/products/barcode/${encodeURIComponent(c)}`), c) } catch (x) {
       if (x instanceof ApiError && x.status === 404) notFound(c); else throw x
     }
   }
@@ -78,7 +79,7 @@ export default function Purchases() {
         <div className="f-row"><DealerFields suppliers={suppliers} value={supplierId} onChange={setSupplierId} /></div>
         <ModeRadio mode={mode} onChange={setMode} extra={admin && <button type="button" className="new-btn small-btn" onClick={() => setCreating('')}>+ New item</button>} />
       </div>
-      {creating !== null && <QuickProduct initialName={creating} onCreated={p => { setCreating(null); add(p) }} onCancel={() => { setCreating(null); codeRef.current?.focus() }} />}
+      {creating !== null && <QuickProduct initialName={creating} onCreated={p => { const c = creating ?? undefined; setCreating(null); add(p, c) }} onCancel={() => { setCreating(null); codeRef.current?.focus() }} />}
       <table className="fgrid" ref={table} onKeyDown={e => gridEnter(e, codeRef)}>
         <thead><tr><th className="w-code">Item Code</th><th>Item Name</th><th className="w-unit">Unit</th><th className="w-qty">Qty</th><th className="w-qty">Bonus</th>
           <th className="w-exp">Expiry</th><th className="w-batch">Batch</th><th className="w-money">Price</th><th className="w-money">Disc</th><th className="w-money">Retail</th><th className="w-money">Total</th><th className="w-x" /></tr></thead>
