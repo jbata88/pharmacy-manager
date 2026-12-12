@@ -72,10 +72,13 @@ def delete_supplier(supplier_id: int, admin: User = Depends(admin_user), db: Ses
         raise HTTPException(404, "Supplier not found")
     n = _invoice_count(db, s.id)
     used_by_batches = db.scalar(select(func.count()).select_from(Batch).where(Batch.supplier_id == s.id))
-    if n or used_by_batches:
+    from ..models import Product, StockDoc
+    used_by_returns = db.scalar(select(func.count()).select_from(StockDoc).where(StockDoc.supplier_id == s.id))
+    if n or used_by_batches or used_by_returns:
         raise HTTPException(409, f"{s.name} has {n} purchase invoice(s), which must stay in the records and reports. "
                                  "Deactivate the supplier instead: it will no longer appear when entering purchases.")
     audit(db, admin, "delete_supplier", "supplier", s.id, s.name)
+    db.query(Product).filter(Product.supplier_id == s.id).update({Product.supplier_id: None})  # item cards forget it
     db.delete(s)
     db.commit()
     return {"ok": True}

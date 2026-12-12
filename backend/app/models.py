@@ -71,6 +71,16 @@ class Product(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     legacy_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     source: Mapped[str] = mapped_column(String(30), default="")  # "" = typed in; "catalog", "falcon"... = imported
+    # Item card fields (as on Falcon's Add Item screen)
+    supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"), nullable=True)  # usual dealer
+    cost_price_fils: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # reference cost per base unit
+    location: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    expiry_warning_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # 0 = use the app default
+    classification: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    dosage: Mapped[str] = mapped_column(Text, default="", server_default="")
+    precautions: Mapped[str] = mapped_column(Text, default="", server_default="")
+    interactions: Mapped[str] = mapped_column(Text, default="", server_default="")
+    remarks: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     units: Mapped[list["ProductUnit"]] = relationship(
@@ -138,6 +148,8 @@ class PurchaseInvoice(Base):
     invoice_date: Mapped[date] = mapped_column(Date)
     total_fils: Mapped[int] = mapped_column(Integer, default=0)
     notes: Mapped[str] = mapped_column(Text, default="")
+    payment_method: Mapped[str] = mapped_column(String(20), default="credit", server_default="credit")  # cash | credit
+    discount_fils: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # invoice discount
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     supplier: Mapped[Supplier] = relationship()
@@ -154,7 +166,8 @@ class PurchaseLine(Base):
     qty: Mapped[int] = mapped_column(Integer)  # in the chosen unit
     bonus_qty: Mapped[int] = mapped_column(Integer, default=0)  # free goods, same unit
     unit_cost_fils: Mapped[int] = mapped_column(Integer)
-    line_total_fils: Mapped[int] = mapped_column(Integer)
+    discount_fils: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    line_total_fils: Mapped[int] = mapped_column(Integer)  # qty x cost - line discount
     invoice: Mapped[PurchaseInvoice] = relationship(back_populates="lines")
     product: Mapped[Product] = relationship()
     unit: Mapped[ProductUnit] = relationship()
@@ -171,6 +184,7 @@ class Sale(Base):
     tax_fils: Mapped[int] = mapped_column(Integer, default=0)
     payment_method: Mapped[str] = mapped_column(String(20), default="cash")
     status: Mapped[str] = mapped_column(String(10), default="completed")  # completed | void
+    notes: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     user: Mapped[User] = relationship()
     lines: Mapped[list["SaleLine"]] = relationship(back_populates="sale", cascade="all, delete-orphan")
@@ -218,6 +232,10 @@ class DayClosing(Base):
     closed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     closed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     sales_count: Mapped[int] = mapped_column(Integer, default=0)
+    return_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    returns_fils: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cash_refund_fils: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    purchase_returns_fils: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     void_count: Mapped[int] = mapped_column(Integer, default=0)
     total_fils: Mapped[int] = mapped_column(Integer, default=0)
     cash_fils: Mapped[int] = mapped_column(Integer, default=0)
@@ -286,3 +304,68 @@ class LegacyHistory(Base):
     supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"), nullable=True)
     payment: Mapped[str] = mapped_column(String(30), default="")
     user_code: Mapped[str] = mapped_column(String(20), default="")
+
+
+class StockDoc(Base):
+    """Return Sales, Return Purchase and IN/OUT vouchers (as in Falcon).
+
+    kind: sale_return (stock in, money back to the customer), purchase_return (stock out, back to a dealer),
+    stock_in (IN voucher, e.g. from another pharmacy), stock_out (OUT voucher).
+    doc_no counts separately for each kind.
+    """
+
+    __tablename__ = "stock_docs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    doc_no: Mapped[int] = mapped_column(Integer)
+    doc_date: Mapped[date] = mapped_column(Date)
+    payment_method: Mapped[str] = mapped_column(String(20), default="")  # cash | card | credit ("" for vouchers)
+    supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"), nullable=True)
+    party: Mapped[str] = mapped_column(String(150), default="")  # customer name / other pharmacy
+    original_no: Mapped[str] = mapped_column(String(60), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    discount_fils: Mapped[int] = mapped_column(Integer, default=0)
+    total_fils: Mapped[int] = mapped_column(Integer, default=0)  # after discount
+    tax_fils: Mapped[int] = mapped_column(Integer, default=0)
+    cost_fils: Mapped[int] = mapped_column(Integer, default=0)  # stock value moved
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
+    supplier: Mapped[Supplier | None] = relationship()
+    user: Mapped[User] = relationship()
+    lines: Mapped[list["StockDocLine"]] = relationship(back_populates="doc", cascade="all, delete-orphan")
+
+
+class StockDocLine(Base):
+    __tablename__ = "stock_doc_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    doc_id: Mapped[int] = mapped_column(ForeignKey("stock_docs.id"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    unit_id: Mapped[int] = mapped_column(ForeignKey("product_units.id"))
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"))
+    base_qty: Mapped[int] = mapped_column(Integer)  # charged quantity, base units
+    bonus_base_qty: Mapped[int] = mapped_column(Integer, default=0)  # free quantity, base units
+    unit_price_fils: Mapped[int] = mapped_column(Integer, default=0)  # per chosen unit
+    line_total_fils: Mapped[int] = mapped_column(Integer, default=0)  # after its share of the discount
+    tax_fils: Mapped[int] = mapped_column(Integer, default=0)
+    cost_fils: Mapped[int] = mapped_column(Integer, default=0)
+    doc: Mapped[StockDoc] = relationship(back_populates="lines")
+    product: Mapped[Product] = relationship()
+    unit: Mapped[ProductUnit] = relationship()
+    batch: Mapped[Batch] = relationship()
+
+
+class CashTally(Base):
+    """Falcon's Tally Amounts: a user counts the cash drawer and hands it to another user (shift change).
+    expected_cash_fils = that user's cash sales minus cash refunds since their last tally that day."""
+
+    __tablename__ = "cash_tallies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    to_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    business_date: Mapped[date] = mapped_column(Date, index=True)
+    counted_fils: Mapped[int] = mapped_column(Integer, default=0)
+    expected_cash_fils: Mapped[int] = mapped_column(Integer, default=0)
+    card_fils: Mapped[int] = mapped_column(Integer, default=0)
+    credit_fils: Mapped[int] = mapped_column(Integer, default=0)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)

@@ -1,0 +1,102 @@
+"""Falcon-style inquiry screens and price-range search."""
+from datetime import date, timedelta
+
+from conftest import login
+from test_core import buy, sell
+from test_docs import doc
+
+
+def test_tally_hand_over_needs_password_and_counts_own_cash(client, admin, setup):
+    client.post("/api/users", headers=admin, json={"username": "doaa", "password": "secret1", "role": "user"})
+    client.post("/api/users", headers=admin, json={"username": "ahmad", "password": "secret2", "role": "user"})
+    doaa = login(client, "doaa", "secret1")
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 3)
+    sell(client, doaa, setup, 2)  # 1000 cash
+    client.post("/api/sales", headers=doaa, json={"payment_method": "card", "lines": [
+        {"product_id": setup["product"]["id"], "unit_id": setup["units"]["strip"], "qty": 1}]})  # 500 card
+    sell(client, admin, setup, 1)  # admin's sale is not doaa's
+    r = doc(client, doaa, setup, "sale_return", qty=1, payment_method="cash")  # -500
+    assert r.status_code == 200, r.text
+    st = client.get("/api/inquiry/tally/status", headers=doaa).json()
+    assert st["expected_cash_fils"] == 500 and st["card_fils"] == 500 and st["cash_refund_fils"] == 500
+    ahmad = next(u for u in st["users"] if u["username"] == "ahmad")
+    r = client.post("/api/inquiry/tally", headers=doaa, json={"counted_fils": 450, "to_user_id": ahmad["id"], "to_password": "nope"})
+    assert r.status_code == 403
+    r = client.post("/api/inquiry/tally", headers=doaa, json={"counted_fils": 450, "to_user_id": ahmad["id"], "to_password": "secret2"})
+    assert r.status_code == 200, r.text
+    assert r.json()["difference_fils"] == -50
+    # a new shift starts from zero
+    assert client.get("/api/inquiry/tally/status", headers=doaa).json()["expected_cash_fils"] == 0
+    assert len(client.get("/api/inquiry/tally", headers=admin).json()) == 1
+
+
+def test_daily_transactions_lists_every_voucher(client, admin, setup):
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 3)
+    sell(client, admin, setup, 2)
+    doc(client, admin, setup, "sale_return", qty=1, payment_method="cash")
+    doc(client, admin, setup, "stock_out", qty=1)
+    rows = client.get("/api/inquiry/transactions", headers=admin).json()
+    assert [r["kind"] for r in rows] == ["purchase", "sale", "sale_return", "stock_out"]
+    assert rows[1]["net_fils"] == 1000 and rows[1]["lines"][0]["qty"] == 2
+    only = client.get("/api/inquiry/transactions?kind=sale_return", headers=admin).json()
+    assert len(only) == 1 and only[0]["trans_name"] == "Return Sales Voucher"
+
+
+def test_sales_profit_and_sales_cost(client, admin, setup):
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 2, cost=900)  # 6 strips at 300
+    sell(client, admin, setup, 2)  # 1000 incl tax, cost 600
+    doc(client, admin, setup, "sale_return", qty=1, payment_method="cash")  # 500 back, cost 300
+    p = {r["title"]: r["amount_fils"] for r in client.get("/api/inquiry/sales-profit", headers=admin).json()["rows"]}
+    assert p["Initial Stock"] == 0 and p["Purchase"] == 1800 and p["Net Sales"] == 500 and p["Sales Cost"] == 300
+    assert p["Last Inventory"] == 1500
+    tax = round(1000 * 1600 / 11600) - round(500 * 1600 / 11600)
+    assert p["Sales Profit"] == 500 - tax - 300
+    c = client.get("/api/inquiry/sales-cost", headers=admin).json()
+    assert c["groups"][0]["totals"]["qty"] == 2 and c["groups"][1]["totals"]["qty"] == -1
+    assert c["totals"]["profit_fils"] == p["Sales Profit"]
+
+
+def test_daily_inquiry_by_user(client, admin, setup):
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 2)
+    sell(client, admin, setup, 2)
+    d = {r["title"]: r["amount"] for r in client.get("/api/inquiry/daily?user_id=1", headers=admin).json()["rows"]}
+    assert d["Sales invoices"] == 1 and d["Cash sales"] == 1000
+
+
+def test_suggested_order_and_item_inquiry(client, admin, setup):
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 2)  # 2 boxes = 6 strips
+    sell(client, admin, setup, 1, unit="box")
+    r = client.get(f"/api/inquiry/suggested-order?supplier_id={setup['supplier']['id']}&date_from={date.today()}&months=2",
+                   headers=admin).json()
+    row = r["rows"][0]
+    assert row["available"] == 1 and row["sold"] == 1 and row["soq"] >= 1
+    other = client.post("/api/products", headers=admin, json={"name": "Adol 500", "generic_name": "paracetamol",
+                        "units": [{"name": "box", "factor": 1, "sell_price_fils": 900}]}).json()
+    it = client.get(f"/api/inquiry/item/{setup['product']['id']}", headers=admin).json()
+    assert dict(it["details"])["OnHand"] == "1 box"
+    assert it["quantities"][0]["qty"] == 1 and it["alternatives"][0]["item_name"] == "Adol 500"
+    it = client.get(f"/api/inquiry/item/{setup['product']['id']}?only_with_qty=true", headers=admin).json()
+    assert it["alternatives"] == []
+    assert other["id"]
+
+
+def test_price_range_search(client, admin, setup):
+    client.post("/api/products", headers=admin, json={"name": "Cheap", "units": [{"name": "box", "factor": 1, "sell_price_fils": 200}]})
+    names = lambda r: sorted(p["name"] for p in r.json())  # noqa: E731
+    assert names(client.get("/api/products?min_price_fils=1000&max_price_fils=2000", headers=admin)) == ["Panadol 500mg"]
+    assert names(client.get("/api/products?max_price_fils=300", headers=admin)) == ["Cheap"]
+    assert names(client.get("/api/products?min_price_fils=450&max_price_fils=550", headers=admin)) == ["Panadol 500mg"]  # strip 500
+
+
+def test_short_item_code_lookup(client, admin, setup):
+    unit = lambda: [{"name": "box", "factor": 1, "sell_price_fils": 1000}]  # noqa: E731
+    client.post("/api/products", headers=admin, json={"name": "Voltfast", "units": unit(), "barcodes": ["V", "8000000000017"]})
+    client.post("/api/products", headers=admin, json={"name": "Vitamin small", "units": unit(), "barcodes": ["v"]})
+    client.post("/api/products", headers=admin, json={"name": "Aspirin", "units": unit(), "barcodes": ["AS"]})
+    names = lambda code: [p["name"] for p in client.get(f"/api/products/code/{code}", headers=admin).json()]  # noqa: E731
+    assert names("V") == ["Voltfast"]            # exact code wins
+    assert names("v") == ["Vitamin small"]
+    assert names("as") == ["Aspirin"]            # capitals do not matter when there is no exact match
+    assert names("6291100000011") == ["Panadol 500mg"]
+    assert names("ZZ") == []
+    assert client.get("/api/products/barcode/as", headers=admin).json()["name"] == "Aspirin"

@@ -53,7 +53,7 @@ export default function QuickProduct({ initialName, onCreated, onCancel }: { ini
         <label className="check"><input type="checkbox" checked={f.rx} onChange={e => set({ rx: e.target.checked })} /> Prescription only</label>
       </div>
       {err && <div className="error">{err}</div>}
-      <button className="primary">Save product and add to invoice</button> <button type="button" onClick={onCancel}>Cancel</button>
+      <button className="primary" data-f2>Save product and add to invoice <kbd>F2</kbd></button> <button type="button" onClick={onCancel}>Cancel</button>
     </form>
   )
 }

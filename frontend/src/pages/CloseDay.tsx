@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, fmtTime, jod, toFils } from '../api'
 import { useAuth } from '../auth'
 
-type Summary = { business_date: string; sales_count: number; void_count: number; total_fils: number; cash_fils: number; card_fils: number; credit_fils: number; tax_fils: number; gross_profit_fils: number; purchases_fils: number; purchase_count: number; discount_fils: number; void_fils: number }
+type Summary = { business_date: string; sales_count: number; void_count: number; total_fils: number; cash_fils: number; card_fils: number; credit_fils: number; tax_fils: number; gross_profit_fils: number; purchases_fils: number; purchase_count: number; discount_fils: number; void_fils: number; return_count?: number; returns_fils?: number; cash_refund_fils?: number; net_sales_fils?: number; purchase_returns_fils?: number }
 type Closing = Summary & { id: number; status: string; closed_by: string; closed_at: string; opening_cash_fils: number; expected_cash_fils: number; counted_cash_fils: number | null; cash_difference_fils: number | null; notes: string; reopened_at: string | null; backup?: { path: string | null; extra_path: string | null; extra_error: string | null } }
 type Status = { today: string; today_closed: boolean; unclosed_days: string[] }
 
@@ -10,7 +11,8 @@ export default function CloseDay() {
   const { user } = useAuth()
   const [status, setStatus] = useState<Status | null>(null); const [day, setDay] = useState('')
   const [sum, setSum] = useState<Summary | null>(null); const [history, setHistory] = useState<Closing[]>([])
-  const [opening, setOpening] = useState(''); const [counted, setCounted] = useState(''); const [notes, setNotes] = useState('')
+  const [params] = useSearchParams()
+  const [opening, setOpening] = useState(''); const [counted, setCounted] = useState(params.get('counted') ?? ''); const [notes, setNotes] = useState('')
   const [err, setErr] = useState(''); const [done, setDone] = useState<Closing | null>(null)
 
   const load = async () => {
@@ -22,7 +24,7 @@ export default function CloseDay() {
   useEffect(() => { if (day) api<Summary>(`/days/summary?day=${day}`).then(setSum) }, [day, done])
 
   const closed = history.find(h => h.business_date === day && h.status === 'closed')
-  const expected = toFils(opening) + (sum?.cash_fils ?? 0)
+  const expected = toFils(opening) + (sum?.cash_fils ?? 0) - (sum?.cash_refund_fils ?? 0)
   const diff = counted !== '' ? toFils(counted) - expected : null
 
   const close = async () => {
@@ -60,11 +62,15 @@ export default function CloseDay() {
             <div className="tile"><span>Cash (JOD)</span><b>{jod(sum.cash_fils)}</b></div>
             <div className="tile"><span>Credit card (JOD)</span><b>{jod(sum.card_fils)}</b></div>
             <div className="tile"><span>On account (JOD)</span><b>{jod(sum.credit_fils)}</b></div>
+            <div className="tile"><span>Sale returns ({sum.return_count ?? 0}) (JOD)</span><b>{jod(sum.returns_fils ?? 0)}</b></div>
+            <div className="tile"><span>Cash refunded (JOD)</span><b>{jod(sum.cash_refund_fils ?? 0)}</b></div>
+            <div className="tile"><span>Net sales after returns (JOD)</span><b>{jod(sum.net_sales_fils ?? sum.total_fils)}</b></div>
             <div className="tile"><span>Discounts given (JOD)</span><b>{jod(sum.discount_fils)}</b></div>
             <div className="tile"><span>Voided sales ({sum.void_count}) (JOD)</span><b>{jod(sum.void_fils)}</b></div>
             <div className="tile"><span>Tax included (JOD)</span><b>{jod(sum.tax_fils)}</b></div>
             <div className="tile"><span>Gross profit (JOD)</span><b>{jod(sum.gross_profit_fils)}</b></div>
             <div className="tile"><span>Purchases ({sum.purchase_count} invoices) (JOD)</span><b>{jod(sum.purchases_fils)}</b></div>
+            <div className="tile"><span>Purchase returns (JOD)</span><b>{jod(sum.purchase_returns_fils ?? 0)}</b></div>
           </div>
           {!closed && <>
             <h3>Cash drawer</h3>

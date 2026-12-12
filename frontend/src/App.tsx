@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
-import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
+import { LangSwitch } from './components/LangSwitch'
 import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
 import SalePage from './pages/Sale'
@@ -17,10 +18,22 @@ import CloseDay from './pages/CloseDay'
 import Backup, { type BackupStatus } from './pages/Backup'
 import CloseYear from './pages/CloseYear'
 import Reports from './pages/Reports'
+import StockDocs from './pages/StockDocs'
+import { DailyInquiry, DailyTransactions, ItemInquiry, SalesCost, SalesProfit, SuggestedOrder, TallyAmounts } from './pages/Inquiry'
+
+// Menu categories, like Falcon's menus: click a category to show the screens under it.
+const NAV: { title: string; admin?: boolean; items: [string, string][] }[] = [
+  { title: 'Transactions', items: [['/sale', 'Sales'], ['/purchases', 'Purchase'], ['/return-sales', 'Return Sales'], ['/return-purchase', 'Return Purchase'], ['/voucher', 'IN/OUT Voucher'], ['/sales', 'Sales history']] },
+  { title: 'Items & stock', items: [['/products', 'Items'], ['/item-inquiry', 'Item Inquiry'], ['/suggested-order', 'Suggested Order'], ['/stock', 'Stock & expiry'], ['/suppliers', 'Dealers (suppliers)']] },
+  { title: 'Daily & reports', items: [['/tally', 'Tally Amounts'], ['/close-day', 'Close day'], ['/daily-transactions', 'Daily Transactions'], ['/daily-inquiry', 'Detail Daily Inquiry'], ['/sales-profit', 'Sales Profit List'], ['/sales-cost', 'Sales Cost'], ['/reports', 'Other reports']] },
+  { title: 'Admin', admin: true, items: [['/close-year', 'Close year'], ['/users', 'Users'], ['/backup', 'Backup']] },
+]
 
 export default function App() {
   const { user, loading, logout } = useAuth()
-  const navigate = useNavigate()
+  const location = useLocation()
+  const [openGroup, setOpenGroup] = useState<string | null>(null)  // null: show the category of the open screen
+  useEffect(() => setOpenGroup(null), [location.pathname])
   const [stopped, setStopped] = useState(false)
   const [backupWarning, setBackupWarning] = useState<string | null>(null)
   const isAdmin = user?.role === 'admin' && !user.must_change_password
@@ -35,9 +48,23 @@ export default function App() {
     setStopped(true)
   }
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'F2') { e.preventDefault(); navigate('/sale') } }
+    // F2 saves on every screen: it presses the screen's Save button (marked data-f2), if it is enabled.
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'F2') return
+      e.preventDefault()
+      const visible = (b: HTMLButtonElement) => b.offsetParent !== null
+      const active = document.activeElement as HTMLElement | null
+      const scope = active?.closest('form, .card, .modal')
+      // leave the box first so what was just typed (an expiry date, a price) is taken in, then press Save
+      active?.blur()
+      window.setTimeout(() => {
+        const near = scope?.querySelector<HTMLButtonElement>('button[data-f2]')
+        const btn = (near && visible(near) ? near : null) ?? Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-f2]')).find(visible)
+        if (btn && !btn.disabled) btn.click(); else if (active?.isConnected) active.focus()
+      }, 0)
+    }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
-  }, [navigate])
+  }, [])
   if (stopped) return <div className="center"><div className="card narrow"><h2>Pharmacy Manager is shut down</h2>
     <p>You can close this browser tab. To start again, double-click the Pharmacy Manager shortcut on your desktop.</p></div></div>
   if (loading) return <div className="center">Loading…</div>
@@ -49,22 +76,21 @@ export default function App() {
       <nav className="sidebar">
         <div className="brand">Pharmacy Manager</div>
         <NavLink to="/" end>Dashboard</NavLink>
-        <NavLink to="/sale">New sale <kbd>F2</kbd></NavLink>
-        <NavLink to="/sales">Sales history</NavLink>
-        <NavLink to="/purchases">Purchases</NavLink>
-        <NavLink to="/stock">Stock &amp; expiry</NavLink>
-        <NavLink to="/products">Products</NavLink>
-        <NavLink to="/suppliers">Suppliers</NavLink>
-        <NavLink to="/reports">Reports</NavLink>
-        <NavLink to="/close-day">Close day</NavLink>
-        {admin && <NavLink to="/close-year">Close year</NavLink>}
-        {admin && <NavLink to="/users">Users</NavLink>}
-        {admin && <NavLink to="/backup">Backup</NavLink>}
+        {NAV.filter(g => !g.admin || admin).map(g => {
+          const here = g.items.some(([to]) => location.pathname === to)
+          const open = openGroup === null ? here : openGroup === g.title
+          return <div key={g.title} className={'nav-cat' + (open ? ' open' : '') + (here ? ' here' : '')}>
+            <button type="button" className="nav-cat-head" aria-expanded={open} onClick={() => setOpenGroup(open ? '' : g.title)}>
+              <span>{g.title}</span><span className="caret">▾</span></button>
+            {open && <div className="nav-cat-items">{g.items.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}</div>}
+          </div>
+        })}
         <div className="spacer" />
         <div className="who">{user.full_name || user.username} <span className="tag">{user.role}</span></div>
         <NavLink to="/password">Change password</NavLink>
         <button className="link" onClick={logout}>Sign out</button>
         <button className="link" onClick={shutdown}>Shut down app</button>
+        <LangSwitch />
       </nav>
       <main>
         {admin && backupWarning && <div className="error">Backup problem: {backupWarning} <NavLink to="/backup">Open Backup page</NavLink></div>}
@@ -73,6 +99,16 @@ export default function App() {
           <Route path="/sale" element={<SalePage />} />
           <Route path="/sales" element={<SalesHistory />} />
           <Route path="/purchases" element={<Purchases />} />
+          <Route path="/return-sales" element={<StockDocs key="sr" kind="sale_return" />} />
+          <Route path="/return-purchase" element={<StockDocs key="pr" kind="purchase_return" />} />
+          <Route path="/tally" element={<TallyAmounts />} />
+          <Route path="/daily-transactions" element={<DailyTransactions />} />
+          <Route path="/daily-inquiry" element={<DailyInquiry />} />
+          <Route path="/sales-profit" element={<SalesProfit />} />
+          <Route path="/sales-cost" element={<SalesCost />} />
+          <Route path="/suggested-order" element={<SuggestedOrder />} />
+          <Route path="/item-inquiry" element={<ItemInquiry />} />
+          <Route path="/voucher" element={<StockDocs key="v" kind="voucher" />} />
           <Route path="/stock" element={<Stock />} />
           <Route path="/products" element={<Products />} />
           <Route path="/products/import" element={admin ? <ImportCatalog /> : <Navigate to="/" />} />

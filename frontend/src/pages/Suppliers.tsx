@@ -38,7 +38,7 @@ export default function Suppliers() {
           <label>Name<input required value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
           <label>Phone<input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></label>
           <label style={{ flex: 1 }}>Notes (address, sales rep, payment terms…)<input value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
-          <button className="primary">{f.id ? 'Save changes' : 'Add supplier'}</button>
+          <button className="primary" data-f2>{f.id ? 'Save changes' : 'Add supplier'} <kbd>F2</kbd></button>
           {f.id && <button type="button" onClick={() => setF(blank)}>Cancel</button>}
         </div>
       </form>

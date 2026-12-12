@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, jod, type Supplier } from '../api'
 import QtyInput from '../components/QtyInput'
+import { t as tl } from '../i18n'
 
 type Col = { key: string; label: string; type: 'text' | 'int' | 'money' | 'pct' | 'date' | 'datetime' }
 type Table = { title: string; columns: Col[]; rows: Record<string, unknown>[]; totals: Record<string, unknown> | null }
@@ -46,11 +47,11 @@ function fmt(v: unknown, t: Col['type']) {
 function csv(r: Report) {
   const esc = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
   const raw = (v: unknown, t: Col['type']) => (t === 'money' && v !== null && v !== undefined ? jod(Number(v)) : v)
-  const lines: string[] = [esc(r.title)]
+  const lines: string[] = [esc(tl(r.title))]
   for (const t of r.tables) {
-    lines.push('', esc(t.title), t.columns.map(c => esc(c.label + (c.type === 'money' ? ' (JOD)' : ''))).join(','))
+    lines.push('', esc(tl(t.title)), t.columns.map(c => esc(tl(c.label) + (c.type === 'money' ? ' (' + tl('JOD') + ')' : ''))).join(','))
     for (const row of t.rows) lines.push(t.columns.map(c => esc(raw(row[c.key], c.type))).join(','))
-    if (t.totals) lines.push(t.columns.map((c, i) => esc(i === 0 ? 'Total' : raw(t.totals![c.key], c.type))).join(','))
+    if (t.totals) lines.push(t.columns.map((c, i) => esc(i === 0 ? tl('Total') : raw(t.totals![c.key], c.type))).join(','))
   }
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob)

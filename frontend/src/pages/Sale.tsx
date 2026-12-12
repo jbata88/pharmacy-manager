@@ -1,155 +1,138 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { api, ApiError, jod, PAYMENT_LABELS, toFils, type Product, type Sale } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { api, ApiError, jod, localDate, PAYMENT_LABELS, spread, taxIncluded, toFils, dmy, type Product, type Sale } from '../api'
 import { useAuth } from '../auth'
-import QtyInput from '../components/QtyInput'
+import { DocFooter, DocHead, EntryRow, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
+import { useDraft } from '../components/draft'
 
 type Line = { product: Product; unitId: number; qty: number; discount: string; price: string }
+type Prev = { total: number; paid: number; change: number }
 
 const defaultUnit = (p: Product) => p.units[p.units.length - 1].id!  // largest pack (a scanned box)
+const COLS = 9
 
 export default function SalePage() {
-  const { user } = useAuth()
-  const [q, setQ] = useState(''); const [results, setResults] = useState<Product[]>([]); const [sel, setSel] = useState(0)
-  const [lines, setLines] = useState<Line[]>([]); const [payment, setPayment] = useState('cash')
-  const [customer, setCustomer] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState<Sale | null>(null)
-  const [alts, setAlts] = useState<Product[]>([])
-  const input = useRef<HTMLInputElement>(null)  // item name box
-  const barcodeBox = useRef<HTMLInputElement>(null)
-  const [code, setCode] = useState(''); const lastBox = useRef<'barcode' | 'name'>('barcode')
-  const refocus = () => (lastBox.current === 'barcode' ? barcodeBox : input).current?.focus()
+  const { user } = useAuth(); const admin = user?.role === 'admin'
+  const [mode, setMode] = useState<SearchMode>('trade')
+  const [lines, setLines] = useDraft<Line[]>('sale', 'lines', []); const [payment, setPayment] = useDraft('sale', 'payment', 'cash')
+  const [customer, setCustomer] = useDraft('sale', 'customer', ''); const [remark, setRemark] = useDraft('sale', 'remark', ''); const [discount, setDiscount] = useDraft('sale', 'discount', '')
+  const [paid, setPaid] = useDraft('sale', 'paid', ''); const [prev, setPrev] = useState<Prev | null>(null)
+  const [err, setErr] = useState(''); const [done, setDone] = useState<Sale | null>(null); const [alts, setAlts] = useState<Product[]>([])
+  const [nextNo, setNextNo] = useState<number | null>(null); const [dayClosed, setDayClosed] = useState(false)
+  const codeRef = useRef<HTMLInputElement>(null); const table = useRef<HTMLTableElement>(null)
 
-  const [dayClosed, setDayClosed] = useState(false)
-  useEffect(() => { barcodeBox.current?.focus(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
-  const [open, setOpen] = useState(false); const [searched, setSearched] = useState<string | null>(null)
+  const loadNo = () => api<Sale[]>('/sales?limit=1').then(s => setNextNo((s[0]?.id ?? 0) + 1))
+  // kept lines: fetch each item again so stock and shelf prices are current
   useEffect(() => {
-    // The list stays closed until something is typed; then it shows matching items (out-of-stock ones offer alternatives).
-    if (!q.trim()) { setResults([]); setSearched(null); return }
-    const t = setTimeout(() => api<Product[]>(`/products?q=${encodeURIComponent(q.trim())}&limit=20`)
-      .then(r => { setResults(r); setSel(0); setSearched(q.trim()) }), 150)
-    return () => clearTimeout(t)
-  }, [q])
+    if (!lines.length) return
+    Promise.all(lines.map(l => api<Product>(`/products/${l.product.id}`).catch(() => null)))
+      .then(fresh => setLines(ls => ls.map((l, i) => fresh[i] ? { ...l, product: fresh[i]! } : l)))
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { codeRef.current?.focus(); loadNo(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
 
   const add = async (p: Product) => {
-    setErr(''); setDone(null); setAlts([]); setOpen(false)
+    setErr(''); setDone(null); setAlts([])
     if (p.sellable_qty <= 0) {
       setErr(p.qty_on_hand > 0 ? `${p.name}: all stock is expired` : `${p.name} is out of stock`)
       setAlts((await api<Product[]>(`/products/${p.id}/alternatives`)).filter(a => a.sellable_qty > 0))
-    } else {
-      setLines(ls => {
-        const unitId = defaultUnit(p)
-        const i = ls.findIndex(l => l.product.id === p.id && l.unitId === unitId)
-        if (i >= 0) return ls.map((l, j) => j === i ? { ...l, qty: l.qty + 1 } : l)
-        return [...ls, { product: p, unitId, qty: 1, discount: '', price: '' }]
-      })
-      if (p.prescription_only) setErr(`${p.name} is prescription-only: check the prescription`)
+      return codeRef.current?.focus()
     }
-    refocus()
+    const unitId = defaultUnit(p)
+    const same = lines.findIndex(l => l.product.id === p.id && l.unitId === unitId)  // scanned again: one more on that line
+    setLines(ls => {
+      const i = ls.findIndex(l => l.product.id === p.id && l.unitId === unitId)
+      if (i >= 0) return ls.map((l, j) => j === i ? { ...l, qty: l.qty + 1 } : l)
+      return [...ls, { product: p, unitId, qty: 1, discount: '', price: '' }]
+    })
+    if (p.prescription_only) setErr(`${p.name} is prescription-only: check the prescription`)
+    focusLastLine(table, same)
   }
-
-  const scan = async () => {
-    const c = code.trim(); if (!c) return
-    setCode('')  // clear first so a fast second scan is not overwritten
+  const scan = async (c: string) => {
     try { await add(await api<Product>(`/products/barcode/${encodeURIComponent(c)}`)) } catch (x) {
-      if (x instanceof ApiError && x.status === 404) { setErr(`No item has the barcode ${c}. Try the Item name box.`); barcodeBox.current?.focus() } else throw x
-    }
-  }
-
-  const onKey = async (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, results.length - 1)) }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(s - 1, 0)) }
-    if (e.key === 'Enter' && q.trim()) {
-      e.preventDefault()
-      const picked = results[sel]
-      if (picked) { setQ(''); setResults([]); add(picked) } else if (searched === q.trim()) setErr(`No item matches "${q.trim()}"`)
+      if (x instanceof ApiError && x.status === 404) { setErr(`No item has the code ${c}. Try typing the name.`); codeRef.current?.focus() } else throw x
     }
   }
 
   const unitOf = (l: Line) => l.product.units.find(u => u.id === l.unitId)!
   const priceOf = (l: Line) => l.price !== '' ? toFils(l.price) : unitOf(l).sell_price_fils
   const lineTotal = (l: Line) => priceOf(l) * l.qty - toFils(l.discount)
-  const total = lines.reduce((s, l) => s + lineTotal(l), 0)
+  const totals = lines.map(lineTotal)
+  const total = totals.reduce((s, x) => s + x, 0)
+  const invDisc = toFils(discount)
+  const shares = spread(Number.isFinite(invDisc) ? invDisc : 0, totals)
+  const net = total - (Number.isFinite(invDisc) ? invDisc : 0)
+  const tax = lines.reduce((s, l, i) => s + taxIncluded(totals[i] - shares[i], l.product.tax_rate_bp), 0)
+  const paidF = toFils(paid); const change = paid.trim() && Number.isFinite(paidF) ? paidF - net : 0
   const upd = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l))
 
   const complete = async () => {
     setErr('')
     const over = lines.find(l => lineTotal(l) < 0)
     if (over) return setErr(`${over.product.name}: the discount is bigger than the line total`)
+    if (!Number.isFinite(invDisc) || invDisc > total) return setErr('The invoice discount must be a number no bigger than the total')
+    if (paid.trim() && (!Number.isFinite(paidF) || paidF < net) && payment === 'cash') return setErr('Amount paid is less than the net total')
     try {
       const s = await api<Sale>('/sales', { body: {
-        payment_method: payment, customer_name: customer,
-        lines: lines.map(l => ({ product_id: l.product.id, unit_id: l.unitId, qty: l.qty, discount_fils: toFils(l.discount),
+        payment_method: payment, customer_name: customer, notes: remark,
+        lines: lines.map((l, i) => ({ product_id: l.product.id, unit_id: l.unitId, qty: l.qty, discount_fils: toFils(l.discount) + shares[i],
           unit_price_fils: l.price !== '' ? toFils(l.price) : undefined })) } })
-      setDone(s); setLines([]); setCustomer(''); setPayment('cash'); refocus()
+      setPrev({ total: s.total_fils, paid: paid.trim() ? paidF : s.total_fils, change: paid.trim() ? Math.max(0, change) : 0 })
+      setDone(s); setLines([]); setCustomer(''); setRemark(''); setDiscount(''); setPaid(''); setPayment('cash'); loadNo()
+      codeRef.current?.focus()
     } catch (x) { setErr((x as Error).message) }
   }
 
-  useEffect(() => {
-    const h = (e: globalThis.KeyboardEvent) => { if (e.key === 'F9' && lines.length && !dayClosed) { e.preventDefault(); complete() } }
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
-  })
 
   return (
-    <div className="sale">
-      <h2>New sale</h2>
-      <div className="sale-boxes">
-        <div>
-          <span className="box-label">Barcode</span>
-          <div className="search">
-            <span className="search-icon" aria-hidden>&#9783;</span>
-            <input ref={barcodeBox} className="with-icon" placeholder="Scan or type the barcode, then Enter" value={code} inputMode="numeric"
-              onFocus={() => { lastBox.current = 'barcode' }} onChange={e => setCode(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} />
-          </div>
+    <div className="falcon">
+      <DocHead label="Sales V. No" no={nextNo} dateLabel="Sales V. Date" date={localDate()} />
+      <div className="f-form">
+        <div className="f-row">
+          <label className="f-field"><span>Payment Method</span>
+            <select value={payment} onChange={e => setPayment(e.target.value)}>
+              {Object.entries(PAYMENT_LABELS).map(([k, label]) => <option key={k} value={k}>{label.toUpperCase()}</option>)}</select></label>
+          <label className="f-field wide"><span>Customer Name</span><input value={customer} onChange={e => setCustomer(e.target.value)} /></label>
         </div>
-        <div>
-          <span className="box-label">Item name</span>
-          <div className="search">
-            <span className="search-icon" aria-hidden>&#128269;</span>
-            <input ref={input} className="with-icon" placeholder="Type a trade name or scientific name" value={q}
-              onFocus={() => { lastBox.current = 'name'; setOpen(true) }} onBlur={() => setTimeout(() => setOpen(false), 150)}
-              onChange={e => { setQ(e.target.value); setOpen(true) }} onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); setQ('') } else onKey(e) }} />
-            {open && q.trim() !== '' && searched !== null && <ul className="dropdown">
-              {results.length === 0 && <li className="hint">No item matches "{searched}".</li>}
-              {results.map((p, i) =>
-              <li key={p.id} className={i === sel ? 'sel' : ''} onMouseDown={() => { setQ(''); setResults([]); add(p) }}>
-                <b>{p.name}</b> <span className="muted">{p.generic_name} {p.strength}</span>
-                <span className={`right ${p.sellable_qty > 0 ? '' : 'bad-text'}`}>{p.sellable_qty > 0 ? `in stock: ${p.sellable_qty} ${p.base_unit_name}` : 'out of stock'} · {p.units.map(u => `${u.name} ${jod(u.sell_price_fils)}`).join(' · ')}</span>
-              </li>)}</ul>}
-          </div>
-        </div>
+        <ModeRadio mode={mode} onChange={setMode} />
       </div>
       {dayClosed && <div className="error">Today is closed, so no sales can be entered. An admin can reopen it from Close day.</div>}
+      <table className="fgrid" ref={table} onKeyDown={e => gridEnter(e, codeRef)}>
+        <thead><tr><th className="w-code">Item Code</th><th>Item Name</th><th className="w-unit">Unit</th><th className="w-qty">Qty</th>
+          <th className="w-exp">Expiry</th><th className="w-money">Price</th><th className="w-money">Disc</th><th className="w-money">Total</th><th className="w-x" /></tr></thead>
+        <tbody>
+          {lines.map((l, i) => <tr key={i} className="line">
+            <td className="muted small">{l.product.barcodes[0] ?? ''}</td>
+            <td>{l.product.name}{l.product.prescription_only && <span className="tag">Rx</span>}</td>
+            <td><select className="g-in" value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value, price: '' })}>
+              {l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
+            <td><GridQty value={l.qty} onChange={n => upd(i, { qty: n })} onScan={scan} /></td>
+            <td className="center-t">{dmy(l.product.nearest_expiry)}</td>
+            <td>{admin ? <GridMoney nav={false} value={l.price} placeholder={jod(unitOf(l).sell_price_fils)} onChange={v => upd(i, { price: v })} />
+              : <span className="num-t">{jod(unitOf(l).sell_price_fils)}</span>}</td>
+            <td><GridMoney nav={false} value={l.discount} placeholder="0.000" onChange={v => upd(i, { discount: v })} /></td>
+            <td className="num-t">{jod(lineTotal(l))}</td>
+            <td><button className="link x" title="Delete line" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>✕</button></td>
+          </tr>)}
+          <EntryRow mode={mode} onPick={add} cols={COLS - 2} codeRef={codeRef} disabled={dayClosed}
+            onNotFound={t => setErr(`No item has the code ${t}. Try typing the name.`)} />
+          <FillerRows have={lines.length + 1} cols={COLS} />
+        </tbody>
+      </table>
       {err && <div className="error">{err}</div>}
       {alts.length > 0 && <div className="card">Same active ingredient, in stock: {alts.map(a =>
         <button key={a.id} className="chip" onClick={() => add(a)}>{a.name} ({a.sellable_qty})</button>)}</div>}
       {done && <div className="ok">Sale #{done.id} saved: {jod(done.total_fils)} JOD ({PAYMENT_LABELS[done.payment_method]}).</div>}
-      <table className="cart">
-        <thead><tr><th>Product</th><th>Unit</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Total</th><th /></tr></thead>
-        <tbody>{lines.map((l, i) => <tr key={i}>
-          <td>{l.product.name}<div className="muted small">{l.product.generic_name}{l.product.nearest_expiry ? ` · exp ${l.product.nearest_expiry}` : ''}</div></td>
-          <td><select value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value, price: '' })}>
-            {l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
-          <td className="num"><QtyInput value={l.qty} onChange={n => upd(i, { qty: n })} /></td>
-          <td className="num">{user?.role === 'admin'
-            ? <input className="money" placeholder={jod(unitOf(l).sell_price_fils)} value={l.price} onChange={e => upd(i, { price: e.target.value })} />
-            : jod(unitOf(l).sell_price_fils)}</td>
-          <td className="num"><input className="money" placeholder="0.000" value={l.discount} onChange={e => upd(i, { discount: e.target.value })} /></td>
-          <td className="num">{jod(lineTotal(l))}</td>
-          <td><button className="link" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>remove</button></td>
-        </tr>)}</tbody>
-      </table>
-      <div className="checkout">
-        <label>Customer (optional)<input value={customer} onChange={e => setCustomer(e.target.value)} /></label>
-        <div className="paygroup" role="radiogroup" aria-label="Payment">
-          <span className="muted small">Payment</span>
-          <div>{Object.entries(PAYMENT_LABELS).map(([k, label]) =>
-            <button key={k} type="button" role="radio" aria-checked={payment === k} className={payment === k ? 'active' : ''}
-              onClick={() => setPayment(k)}>{label}</button>)}</div>
-        </div>
-        <div className="total">Total <b>{jod(total)}</b> JOD</div>
-        <button className="primary big" disabled={!lines.length || dayClosed} onClick={complete}>Complete sale <kbd>F9</kbd></button>
+      <DocFooter remark={remark} setRemark={setRemark} discount={discount} setDiscount={setDiscount} tax={tax} total={total} net={net}
+        extraLeft={<label className="f-field"><span>Amount Paid</span><input className="f-short num" placeholder="0.000" value={paid} onChange={e => setPaid(e.target.value)} /></label>}
+        onSave={complete} canSave={lines.length > 0 && !dayClosed} />
+      <div className="f-prev">
+        <span className="f-prev-title">Previous Sales Receipt Amount</span>
+        <span>TOTAL <b>{jod(prev?.total ?? 0)}</b></span>
+        <span>PAID AMT <b>{jod(prev?.paid ?? 0)}</b></span>
+        <span>CHANGE <b>{jod(prev?.change ?? 0)}</b></span>
+        {paid.trim() !== '' && <span className="f-change-now">Change now <b className={change < 0 ? 'bad-text' : ''}>{jod(change)}</b></span>}
       </div>
-      <p className="muted small">Stock is taken from the batch that expires first. Expired batches are never sold.</p>
+      <p className="muted small">Stock is taken from the batch that expires first (the Expiry column shows it). Expired batches are never sold.
+        Enter after the quantity goes back to Item Code.</p>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -50,8 +51,17 @@ def _set_barcodes(db: Session, p: Product, codes: list[str]) -> None:
 
 @router.get("", response_model=list[ProductOut])
 def search_products(q: str = "", include_inactive: bool = False, in_stock: bool = False, limit: int = 50,
+                    min_price_fils: int | None = None, max_price_fils: int | None = None,
                     _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """min/max_price_fils: keep items whose retail price (of any unit, box or strip) is in the range."""
     stmt = select(Product).options(selectinload(Product.units), selectinload(Product.barcodes))
+    if min_price_fils is not None or max_price_fils is not None:
+        u = select(ProductUnit.product_id)
+        if min_price_fils is not None:
+            u = u.where(ProductUnit.sell_price_fils >= min_price_fils)
+        if max_price_fils is not None:
+            u = u.where(ProductUnit.sell_price_fils <= max_price_fils)
+        stmt = stmt.where(Product.id.in_(u))
     if not include_inactive:
         stmt = stmt.where(Product.active.is_(True))
     if q.strip():
@@ -66,12 +76,34 @@ def search_products(q: str = "", include_inactive: bool = False, in_stock: bool 
     return [to_out(db, p) for p in rows]
 
 
+def _by_code(db: Session, code: str) -> list[Product]:
+    """Items whose barcode or item code is exactly `code`. A case-sensitive match wins
+    (so V and v can be different items); otherwise capitals do not matter."""
+    code = code.strip()
+    if not code:
+        return []
+    bc = db.scalar(select(Barcode).where(Barcode.code == code))
+    if bc:
+        return [bc.product]
+    rows = db.scalars(select(Barcode).where(func.lower(Barcode.code) == code.lower()).order_by(Barcode.id)).all()
+    seen: dict[int, Product] = {}
+    for b in rows:
+        seen.setdefault(b.product_id, b.product)
+    return sorted(seen.values(), key=lambda p: (not p.active, p.name.lower()))
+
+
 @router.get("/barcode/{code}", response_model=ProductOut)
 def by_barcode(code: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
-    bc = db.scalar(select(Barcode).where(Barcode.code == code.strip()))
-    if not bc:
+    found = _by_code(db, code)
+    if not found:
         raise HTTPException(404, "Barcode not found")
-    return to_out(db, bc.product)
+    return to_out(db, found[0])
+
+
+@router.get("/code/{code}", response_model=list[ProductOut])
+def by_code(code: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Item Code cell: every item with this exact code (scanned barcode or short Falcon code such as V)."""
+    return [to_out(db, p) for p in _by_code(db, code)]
 
 
 @router.get("/{product_id}", response_model=ProductOut)
@@ -154,3 +186,82 @@ def update_product(product_id: int, body: ProductIn, admin: User = Depends(admin
     db.commit()
     db.refresh(p)
     return to_out(db, p)
+
+
+class PriceRowIn(BaseModel):
+    unit_id: int
+    sell_price_fils: int = Field(ge=0)
+
+
+@router.get("/prices/list")
+def price_list(q: str = "", in_stock: bool = True, limit: int = 300,
+               _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Falcon's "Change Items Sales Price" grid: one row per item with stock, latest cost, nearest expiry and prices."""
+    stmt = select(Product).options(selectinload(Product.units)).where(Product.active.is_(True))
+    if q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
+                              Product.id.in_(select(Barcode.product_id).where(Barcode.code == q.strip()))))
+    stock = (select(Batch.product_id, func.sum(Batch.qty_on_hand).label("qty"), func.min(Batch.expiry_date).label("exp"))
+             .where(Batch.qty_on_hand > 0).group_by(Batch.product_id).subquery())
+    stmt = stmt.add_columns(stock.c.qty, stock.c.exp).outerjoin(stock, stock.c.product_id == Product.id)
+    if in_stock:
+        stmt = stmt.where(stock.c.qty > 0)
+    rows = db.execute(stmt.order_by(Product.name).limit(min(limit, 5000))).all()
+    ids = [p.id for p, _, _ in rows]
+    latest: dict[int, int] = {}
+    if ids:
+        for pid, cost in db.execute(select(Batch.product_id, Batch.cost_per_base_fils).where(Batch.product_id.in_(ids))
+                                    .order_by(Batch.product_id, Batch.received_at, Batch.id)):
+            latest[pid] = cost  # last one wins = most recently received
+    out = []
+    for p, qty, exp in rows:
+        cost = latest.get(p.id) or p.cost_price_fils or 0
+        out.append({"product_id": p.id, "name": p.name, "base_unit_name": p.base_unit_name, "qty_on_hand": qty or 0,
+                    "nearest_expiry": exp, "cost_per_base_fils": cost,
+                    "units": [{"id": u.id, "name": u.name, "factor": u.factor, "sell_price_fils": u.sell_price_fils,
+                               "cost_fils": cost * u.factor} for u in p.units]})
+    return out
+
+
+@router.put("/prices/save")
+def save_prices(rows: list[PriceRowIn], admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    changed = 0
+    for r in rows:
+        u = db.get(ProductUnit, r.unit_id)
+        if not u:
+            raise HTTPException(404, f"Unit {r.unit_id} not found")
+        if u.sell_price_fils != r.sell_price_fils:
+            audit(db, admin, "price_change", "product_unit", u.id,
+                  f"{u.product.name} {u.name}: {u.sell_price_fils} -> {r.sell_price_fils}")
+            u.sell_price_fils = r.sell_price_fils
+            changed += 1
+    db.commit()
+    return {"changed": changed}
+
+
+@router.delete("/{product_id}")
+def delete_product(product_id: int, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Delete an item that was never used. An item with stock or history is made inactive instead."""
+    from ..models import StockDocLine
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(404, "Product not found")
+    used = any(db.scalar(select(func.count()).select_from(t).where(t.product_id == p.id))
+               for t in (Batch, SaleLine, PurchaseLine, StockDocLine))
+    if used:
+        stock = db.scalar(select(func.coalesce(func.sum(Batch.qty_on_hand), 0)).where(Batch.product_id == p.id))
+        if stock:
+            raise HTTPException(409, f"{p.name} still has {stock} {p.base_unit_name} in stock. "
+                                     "Remove the stock first (OUT voucher or write-off), then delete it.")
+        p.active = False
+        audit(db, admin, "deactivate_product", "product", p.id, p.name)
+        db.commit()
+        return {"deleted": False, "deactivated": True,
+                "message": f"{p.name} has past sales or purchases, so it was made inactive (hidden) instead of deleted."}
+    from ..models import LegacyHistory
+    db.query(LegacyHistory).filter(LegacyHistory.product_id == p.id).update({LegacyHistory.product_id: None})
+    audit(db, admin, "delete_product", "product", p.id, p.name)
+    db.delete(p)
+    db.commit()
+    return {"deleted": True, "deactivated": False, "message": f"{p.name} was deleted."}

@@ -3,13 +3,15 @@ export type Unit = { id?: number; name: string; factor: number; sell_price_fils:
 export type Product = {
   id: number; name: string; generic_name: string; form: string; strength: string; manufacturer: string; category: string
   base_unit_name: string; tax_rate_bp: number; reorder_level: number; prescription_only: boolean; active: boolean
+  supplier_id: number | null; cost_price_fils: number; location: string; expiry_warning_days: number; classification: string
+  dosage: string; precautions: string; interactions: string; remarks: string
   units: Unit[]; barcodes: string[]; qty_on_hand: number; sellable_qty: number; nearest_expiry: string | null
 }
 export type Supplier = { id: number; name: string; phone: string; notes: string; active: boolean; invoice_count?: number }
 export type Batch = { id: number; product_id: number; product_name: string; batch_no: string; expiry_date: string | null; qty_on_hand: number; cost_per_base_fils: number; days_to_expiry: number | null }
 export type SaleLine = { id: number; product_id: number; product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; base_qty: number; unit_price_fils: number; line_total_fils: number; tax_fils: number; matched?: boolean }
-export type Sale = { id: number; user_name: string; customer_name: string; total_fils: number; discount_fils: number; tax_fils: number; payment_method: string; status: string; created_at: string; lines: SaleLine[] }
-export type Purchase = { id: number; supplier_name: string; invoice_no: string; invoice_date: string; total_fils: number; created_at: string; warnings: string[]; lines: { product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; qty: number; bonus_qty: number; unit_cost_fils: number; line_total_fils: number }[] }
+export type Sale = { id: number; user_name: string; customer_name: string; total_fils: number; discount_fils: number; tax_fils: number; payment_method: string; status: string; notes?: string; created_at: string; lines: SaleLine[] }
+export type Purchase = { id: number; supplier_name: string; invoice_no: string; invoice_date: string; total_fils: number; payment_method?: string; discount_fils?: number; notes?: string; created_at: string; warnings: string[]; lines: { product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; qty: number; bonus_qty: number; unit_cost_fils: number; line_total_fils: number }[] }
 
 const TOKEN_KEY = 'pharmacy_token'
 export const getToken = () => { try { return sessionStorage.getItem(TOKEN_KEY) } catch { return null } }
@@ -55,3 +57,15 @@ export const fmtDate = (s: string | null) => s ?? '—'
 export const fmtTime = (s: string) => new Date(s.replace(' ', 'T')).toLocaleString()
 
 export const PAYMENT_LABELS: Record<string, string> = { cash: 'Cash', card: 'Credit card', credit: 'On account' }
+
+/** Tax part of a tax-inclusive amount (rate in basis points), like the server */
+export const taxIncluded = (amount: number, rateBp: number) => rateBp > 0 ? Math.round(amount * rateBp / (10000 + rateBp)) : 0
+/** "2027-05-01" -> "01/05/2027" (Falcon shows dates day/month/year) */
+export const dmy = (iso: string | null | undefined) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : ''
+/** Spread an invoice discount over amounts in proportion (last one takes the rounding) */
+export const spread = (discount: number, amounts: number[]) => {
+  const sum = amounts.reduce((a, b) => a + b, 0); let left = discount
+  return amounts.map((a, i) => { const s = i === amounts.length - 1 ? left : (sum ? Math.round(discount * a / sum) : 0); left -= s; return s })
+}
+export type DocLine = { product_id: number; product_name: string; unit_name: string; qty: number; bonus_qty: number; batch_no: string; expiry_date: string | null; unit_price_fils: number; line_total_fils: number }
+export type StockDoc = { id: number; kind: string; label: string; doc_no: number; doc_date: string; payment_method: string; supplier_id: number | null; supplier_name: string; party: string; original_no: string; notes: string; discount_fils: number; total_fils: number; tax_fils: number; user_name: string; created_at: string; lines: DocLine[] }

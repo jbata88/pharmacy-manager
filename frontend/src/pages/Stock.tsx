@@ -28,7 +28,13 @@ export default function Stock() {
       setMsg(`Wrote off ${woF.qty} of ${wo.product_name} (batch ${wo.batch_no || '—'}), value ${jod(woF.qty * wo.cost_per_base_fils)} JOD`); setWo(null); load()
     } catch (x) { setWoErr((x as Error).message) }
   }
-  const value = batches.reduce((s, b) => s + b.qty_on_hand * b.cost_per_base_fils, 0)
+  // Item name search: every word typed must be in the item name (or the batch number)
+  const [q, setQ] = useState('')
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const hit = (...texts: string[]) => { const t = texts.join(' ').toLowerCase(); return words.every(w => t.includes(w)) }
+  const shown = words.length ? batches.filter(b => hit(b.product_name, b.batch_no)) : batches
+  const shownLow = words.length ? low.filter(l => hit(l.name)) : low
+  const value = shown.reduce((s, b) => s + b.qty_on_hand * b.cost_per_base_fils, 0)
 
   const saveOpening = async (e: FormEvent) => {
     e.preventDefault(); if (!opening) return; setErr(''); setMsg('')
@@ -46,6 +52,10 @@ export default function Stock() {
         <button className={tab === 'all' ? 'active' : ''} onClick={() => setTab('all')}>All batches</button>
         <button className={tab === 'low' ? 'active' : ''} onClick={() => setTab('low')}>Reorder</button>
       </div>
+      <div className="search"><span className="search-icon">🔍</span>
+        <input className="with-icon" value={q} placeholder="Type an item name (or part of it) to find its stock" autoFocus
+          onChange={e => { setQ(e.target.value); if (e.target.value.trim() && tab === 'expiring') setTab('all') }} />
+        {q && <button type="button" onClick={() => setQ('')}>Clear</button>}</div>
       {user?.role === 'admin' && <details className="card"><summary>Add opening stock (admin)</summary>
         <p className="muted small">Use this for stock you already have when you start using the system. New stock from suppliers goes through Purchases.</p>
         {!opening ? <ProductPicker onPick={setOpening} /> : <form onSubmit={saveOpening} className="row">
@@ -74,17 +84,18 @@ export default function Stock() {
         <select value={days} onChange={e => setDays(+e.target.value)}>{[30, 60, 90, 180, 365].map(d => <option key={d} value={d}>{d} days</option>)}</select>
         (expired batches are always shown, in red)</div>}
       {tab !== 'low' ? <>
-        <p className="muted">{batches.length} batches · cost value {jod(value)} JOD</p>
+        <p className="muted">{shown.length} batches · cost value {jod(value)} JOD</p>
         <table><thead><tr><th>Product</th><th>Batch</th><th>Expiry</th><th className="num">Days left</th><th className="num">Qty</th><th className="num">Cost value (JOD)</th>{isAdmin && <th></th>}</tr></thead>
-          <tbody>{batches.map(b => {
+          <tbody>{shown.map(b => {
             const d = b.days_to_expiry
             return <tr key={b.id} className={d !== null && d < 0 ? 'bad' : d !== null && d <= 90 ? 'warn' : ''}>
               <td>{b.product_name}</td><td>{b.batch_no || '—'}</td><td>{b.expiry_date ?? 'unknown'}</td><td className="num">{d ?? '—'}</td>
               <td className="num">{b.qty_on_hand}</td><td className="num">{jod(b.qty_on_hand * b.cost_per_base_fils)}</td>
               {isAdmin && <td>{b.qty_on_hand > 0 && <button className="small" onClick={() => openWo(b)}>Write off</button>}</td>}</tr>
           })}</tbody></table>
+        {words.length > 0 && !shown.length && <p className="empty">Nothing found.</p>}
       </> : <table><thead><tr><th>Product</th><th className="num">Unexpired stock</th><th className="num">Reorder level</th></tr></thead>
-        <tbody>{low.map(l => <tr key={l.product_id}><td>{l.name}</td><td className="num">{l.qty_on_hand} {l.base_unit_name}</td><td className="num">{l.reorder_level}</td></tr>)}</tbody></table>}
+        <tbody>{shownLow.map(l => <tr key={l.product_id}><td>{l.name}</td><td className="num">{l.qty_on_hand} {l.base_unit_name}</td><td className="num">{l.reorder_level}</td></tr>)}</tbody></table>}
     </div>
   )
 }

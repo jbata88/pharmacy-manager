@@ -21,11 +21,13 @@ class CloseIn(BaseModel):
 
 
 def closing_out(c: DayClosing) -> dict:
-    expected = c.opening_cash_fils + c.cash_fils
+    expected = c.opening_cash_fils + c.cash_fils - (c.cash_refund_fils or 0)
     return {
         "id": c.id, "business_date": c.business_date, "status": c.status,
         "closed_by": c.closer.full_name or c.closer.username, "closed_at": c.closed_at,
-        "sales_count": c.sales_count, "void_count": c.void_count, "total_fils": c.total_fils,
+        "sales_count": c.sales_count, "return_count": c.return_count or 0, "returns_fils": c.returns_fils or 0,
+        "cash_refund_fils": c.cash_refund_fils or 0, "net_sales_fils": c.total_fils - (c.returns_fils or 0),
+        "purchase_returns_fils": c.purchase_returns_fils or 0, "void_count": c.void_count, "total_fils": c.total_fils,
         "cash_fils": c.cash_fils, "card_fils": c.card_fils, "credit_fils": c.credit_fils, "tax_fils": c.tax_fils,
         "gross_profit_fils": c.gross_profit_fils, "purchases_fils": c.purchases_fils,
         "purchase_count": c.purchase_count, "discount_fils": c.discount_fils, "void_fils": c.void_fils,
@@ -65,6 +67,7 @@ def close_day(body: CloseIn, user: User = Depends(current_user), db: Session = D
         c = DayClosing(business_date=day, closed_by=user.id)
         db.add(c)
     s.pop("business_date")
+    s.pop("net_sales_fils")
     for k, v in s.items():
         setattr(c, k, v)
     c.status, c.closed_by, c.closed_at = "closed", user.id, datetime.now()

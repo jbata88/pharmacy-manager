@@ -1,87 +1,126 @@
-import { Fragment, useEffect, useState } from 'react'
-import { api, jod, localDate, toFils, type Product, type Purchase, type Supplier } from '../api'
-import ProductPicker from '../components/ProductPicker'
-import QtyInput from '../components/QtyInput'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { api, ApiError, dmy, jod, localDate, toFils, type Product, type Purchase, type Supplier } from '../api'
+import { useAuth } from '../auth'
+import QuickProduct from '../components/QuickProduct'
+import { DealerFields, DocFooter, DocHead, EntryRow, ExpiryInput, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
+import { useDraft } from '../components/draft'
 
-type Line = { product: Product; unitId: number; qty: number; bonus: number; cost: string; batch: string; expiry: string; price: string }
-const today = () => localDate()
+type Line = { product: Product; unitId: number; qty: number; bonus: number; cost: string; batch: string; expiry: string; price: string; disc: string }
+const COLS = 12
 
 export default function Purchases() {
+  const { user } = useAuth(); const admin = user?.role === 'admin'
   const [suppliers, setSuppliers] = useState<Supplier[]>([]); const [list, setList] = useState<Purchase[]>([])
-  const [supplierId, setSupplierId] = useState(0); const [invNo, setInvNo] = useState(''); const [invDate, setInvDate] = useState(today())
-  const [lines, setLines] = useState<Line[]>([]); const [err, setErr] = useState(''); const [saved, setSaved] = useState<Purchase | null>(null)
-  const [open, setOpen] = useState<number | null>(null)
+  const [supplierId, setSupplierId] = useDraft('purchase', 'supplier', 0); const [invNo, setInvNo] = useDraft('purchase', 'invNo', ''); const [invDate, setInvDate] = useDraft('purchase', 'invDate', localDate())
+  const [payment, setPayment] = useDraft('purchase', 'payment', 'credit'); const [mode, setMode] = useState<SearchMode>('trade')
+  const [remark, setRemark] = useDraft('purchase', 'remark', ''); const [discount, setDiscount] = useDraft('purchase', 'discount', '')
+  const [lines, setLines] = useDraft<Line[]>('purchase', 'lines', []); const [err, setErr] = useState(''); const [saved, setSaved] = useState<Purchase | null>(null)
+  const [open, setOpen] = useState<number | null>(null); const [creating, setCreating] = useState<string | null>(null)
+  const [allowNoExpiry, setAllowNoExpiry] = useDraft('purchase', 'allowNoExpiry', false)
+  const codeRef = useRef<HTMLInputElement>(null); const table = useRef<HTMLTableElement>(null)
   const load = () => api<Purchase[]>('/purchases').then(setList)
+  // kept lines: fetch each item again so stock and shelf prices are current
+  useEffect(() => {
+    if (!lines.length) return
+    Promise.all(lines.map(l => api<Product>(`/products/${l.product.id}`).catch(() => null)))
+      .then(fresh => setLines(ls => ls.map((l, i) => fresh[i] ? { ...l, product: fresh[i]! } : l)))
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api<Supplier[]>('/suppliers').then(s => setSuppliers(s.filter(x => x.active))); load() }, [])
+  const nextNo = (list[0]?.id ?? 0) + 1
 
-  const add = (p: Product) => setLines(ls => [...ls, { product: p, unitId: p.units[p.units.length - 1].id!, qty: 1, bonus: 0, cost: '', batch: '', expiry: '', price: '' }])
+  const add = (p: Product) => {
+    setErr(''); setSaved(null)
+    const unit = p.units[p.units.length - 1]
+    const cost = p.cost_price_fils ? jod(p.cost_price_fils * unit.factor) : ''
+    setLines(ls => [...ls, { product: p, unitId: unit.id!, qty: 1, bonus: 0, cost, batch: '', expiry: '', price: '', disc: '' }])
+    focusLastLine(table)
+  }
+  const scan = async (c: string) => {
+    try { add(await api<Product>(`/products/barcode/${encodeURIComponent(c)}`)) } catch (x) {
+      if (x instanceof ApiError && x.status === 404) notFound(c); else throw x
+    }
+  }
+  const notFound = (t: string) => { if (admin) setCreating(t); else setErr(`No item has the code ${t}. Ask an admin to add it.`) }
   const upd = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l))
-  const total = lines.reduce((s, l) => s + toFils(l.cost) * l.qty, 0)
+  const lineTotal = (l: Line) => toFils(l.cost) * l.qty - toFils(l.disc)
+  const total = lines.reduce((s, l) => s + lineTotal(l), 0)
+  const invDisc = toFils(discount)
+  const net = total - (Number.isFinite(invDisc) ? invDisc : 0)
 
   const save = async () => {
     setErr(''); setSaved(null)
-    if (!supplierId) return setErr('Choose a supplier')
+    if (!supplierId) return setErr('Choose the dealer (Dealer No or Dealer Name)')
     const noCost = lines.find(l => l.cost.trim() === '')
-    if (noCost) return setErr(`Enter the cost for ${noCost.product.name} (type 0 if it was free)`)
+    if (noCost) return setErr(`Enter the price (cost) for ${noCost.product.name} (type 0 if it was free)`)
     const missing = lines.find(l => !l.expiry)
-    if (missing && !confirmMissing(missing)) return
+    if (missing && !allowNoExpiry) return setErr(`${missing.product.name} has no expiry date. Tick "Allow lines without expiry" to save anyway.`)
+    const neg = lines.find(l => lineTotal(l) < 0)
+    if (neg) return setErr(`${neg.product.name}: the discount is bigger than the line total`)
+    if (!Number.isFinite(invDisc) || invDisc > total) return setErr('The invoice discount must be a number no bigger than the total')
     try {
-      const r = await api<Purchase>('/purchases', { body: { supplier_id: supplierId, invoice_no: invNo, invoice_date: invDate,
+      const r = await api<Purchase>('/purchases', { body: {
+        supplier_id: supplierId, invoice_no: invNo, invoice_date: invDate, notes: remark, payment_method: payment, discount_fils: invDisc,
         lines: lines.map(l => ({ product_id: l.product.id, unit_id: l.unitId, qty: l.qty, bonus_qty: l.bonus, unit_cost_fils: toFils(l.cost),
-          batch_no: l.batch, expiry_date: l.expiry || null, new_sell_price_fils: l.price ? toFils(l.price) : null })) } })
-      setSaved(r); setLines([]); setInvNo(''); load()
+          discount_fils: toFils(l.disc), batch_no: l.batch, expiry_date: l.expiry || null, new_sell_price_fils: l.price ? toFils(l.price) : null })) } })
+      setSaved(r); setLines([]); setInvNo(''); setRemark(''); setDiscount(''); load(); codeRef.current?.focus()
     } catch (x) { setErr((x as Error).message) }
   }
-  const [allowNoExpiry, setAllowNoExpiry] = useState(false)
-  const confirmMissing = (l: Line) => { if (allowNoExpiry) return true; setErr(`${l.product.name} has no expiry date. Tick "allow lines without expiry" to save anyway.`); return false }
 
   return (
-    <div>
-      <h2>Purchases</h2>
-      <section className="card">
-        <h3>New supplier invoice</h3>
-        <div className="picker-label">Step 1: supplier and invoice details</div>
-        <div className="row">
-          <label>Supplier<select value={supplierId} onChange={e => setSupplierId(+e.target.value)}>
-            <option value={0}>Choose…</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label>Invoice no.<input value={invNo} onChange={e => setInvNo(e.target.value)} /></label>
-          <label>Invoice date<input type="date" value={invDate} onChange={e => setInvDate(e.target.value)} /></label>
+    <div className="falcon">
+      <DocHead label="Purchase Computer No" no={nextNo} dateLabel="Purchase V. Date" date={invDate} onDate={setInvDate} />
+      <div className="f-form">
+        <div className="f-row">
+          <label className="f-field"><span>Payment Method</span>
+            <select value={payment} onChange={e => setPayment(e.target.value)}><option value="credit">CREDIT</option><option value="cash">CASH</option></select></label>
+          <label className="f-field"><span>Original V. No</span><input value={invNo} onChange={e => setInvNo(e.target.value)} placeholder="dealer's invoice no." /></label>
         </div>
-        <ProductPicker onPick={add} allowCreate label="Step 2: add the items on this invoice" />
-        {lines.length === 0 && <div className="empty">No items yet. Click the search box above to see your products, type a name, or scan a barcode.
-          If the item is new, use <b>+ New product</b>.</div>}
-        {lines.length > 0 && <p className="muted small">Step 3: for each item enter the quantity you received, any free bonus quantity, the cost per unit, the batch number and the expiry date.</p>}
-        {lines.length > 0 && <table className="cart"><thead><tr><th>Product</th><th>Unit</th><th>Quantity</th><th>Free bonus</th><th>Cost per unit (JOD)</th><th>Batch no.</th><th>Expiry</th><th>New sell price</th><th className="num">Total</th><th /></tr></thead>
-          <tbody>{lines.map((l, i) => {
+        <div className="f-row"><DealerFields suppliers={suppliers} value={supplierId} onChange={setSupplierId} /></div>
+        <ModeRadio mode={mode} onChange={setMode} extra={admin && <button type="button" className="new-btn small-btn" onClick={() => setCreating('')}>+ New item</button>} />
+      </div>
+      {creating !== null && <QuickProduct initialName={creating} onCreated={p => { setCreating(null); add(p) }} onCancel={() => { setCreating(null); codeRef.current?.focus() }} />}
+      <table className="fgrid" ref={table} onKeyDown={e => gridEnter(e, codeRef)}>
+        <thead><tr><th className="w-code">Item Code</th><th>Item Name</th><th className="w-unit">Unit</th><th className="w-qty">Qty</th><th className="w-qty">Bonus</th>
+          <th className="w-exp">Expiry</th><th className="w-batch">Batch</th><th className="w-money">Price</th><th className="w-money">Disc</th><th className="w-money">Retail</th><th className="w-money">Total</th><th className="w-x" /></tr></thead>
+        <tbody>
+          {lines.map((l, i) => {
             const unit = l.product.units.find(u => u.id === l.unitId)!
-            return <tr key={i}>
-              <td><b>{l.product.name}</b><div className="muted small">in stock: {l.product.sellable_qty} {l.product.base_unit_name}</div></td>
-              <td><select value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value })}>{l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
-              <td><QtyInput className="qty big-qty" value={l.qty} autoFocus={i === lines.length - 1} onChange={n => upd(i, { qty: n })} /></td>
-              <td><QtyInput min={0} value={l.bonus} onChange={n => upd(i, { bonus: n })} /></td>
-              <td><input className="money" placeholder="0.000" value={l.cost} onChange={e => upd(i, { cost: e.target.value })} /></td>
-              <td><input className="batch" value={l.batch} onChange={e => upd(i, { batch: e.target.value })} /></td>
-              <td><input type="date" value={l.expiry} onChange={e => upd(i, { expiry: e.target.value })} /></td>
-              <td><input className="money" placeholder={jod(unit.sell_price_fils)} value={l.price} onChange={e => upd(i, { price: e.target.value })} /></td>
-              <td className="num">{jod(toFils(l.cost) * l.qty)}</td>
-              <td><button className="link" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>remove</button></td>
+            return <tr key={i} className="line">
+              <td className="muted small">{l.product.barcodes[0] ?? ''}</td>
+              <td>{l.product.name}<div className="muted small">in stock {l.product.qty_on_hand} {l.product.base_unit_name}</div></td>
+              <td><select className="g-in" value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value })}>{l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
+              <td><GridQty value={l.qty} onChange={n => upd(i, { qty: n })} onScan={scan} /></td>
+              <td><GridQty min={0} value={l.bonus} onChange={n => upd(i, { bonus: n })} /></td>
+              <td><ExpiryInput value={l.expiry} onChange={v => upd(i, { expiry: v })} /></td>
+              <td><input className="g-in" value={l.batch} placeholder="optional" onChange={e => upd(i, { batch: e.target.value })} /></td>
+              <td><GridMoney value={l.cost} placeholder="0.000" onChange={v => upd(i, { cost: v })} /></td>
+              <td><GridMoney value={l.disc} placeholder="0.000" onChange={v => upd(i, { disc: v })} /></td>
+              <td><GridMoney value={l.price} placeholder={jod(unit.sell_price_fils)} onChange={v => upd(i, { price: v })} /></td>
+              <td className="num-t">{jod(lineTotal(l))}</td>
+              <td><button className="link x" title="Delete line" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>✕</button></td>
             </tr>
-          })}</tbody></table>}
-        <div className="checkout">
-          <label className="check"><input type="checkbox" checked={allowNoExpiry} onChange={e => setAllowNoExpiry(e.target.checked)} /> Allow lines without expiry</label>
-          <div className="total">Invoice total <b>{jod(total)}</b> JOD</div>
-          <button className="primary" disabled={!lines.length} onClick={save}>Save invoice</button>
-        </div>
-        {err && <div className="error">{err}</div>}
-        {saved && <div className="ok">Invoice #{saved.id} saved, {jod(saved.total_fils)} JOD.{saved.warnings.map(w => <div key={w} className="warn-text">⚠ {w}</div>)}</div>}
-      </section>
-      <h3>Recent invoices</h3>
-      <table><thead><tr><th>#</th><th>Date</th><th>Supplier</th><th>Invoice no.</th><th className="num">Total (JOD)</th></tr></thead>
-        <tbody>{list.map(p => <Fragment key={p.id}>
-          <tr className="clickable" onClick={() => setOpen(open === p.id ? null : p.id)}><td>{p.id}</td><td>{p.invoice_date}</td><td>{p.supplier_name}</td><td>{p.invoice_no}</td><td className="num">{jod(p.total_fils)}</td></tr>
-          {open === p.id && <tr><td colSpan={5}><table className="inner"><tbody>{p.lines.map((l, i) =>
-            <tr key={i}><td>{l.product_name}</td><td>{l.qty}{l.bonus_qty ? ` + ${l.bonus_qty} bonus` : ''} {l.unit_name}</td><td>batch {l.batch_no || '—'}</td><td>exp {l.expiry_date ?? '—'}</td><td className="num">{jod(l.line_total_fils)}</td></tr>)}</tbody></table></td></tr>}
-        </Fragment>)}</tbody></table>
+          })}
+          <EntryRow mode={mode} onPick={add} cols={COLS - 2} codeRef={codeRef} showStock={false} onNotFound={notFound} onCreate={admin ? t => setCreating(t) : undefined} />
+          <FillerRows have={lines.length + 1} cols={COLS} />
+        </tbody>
+      </table>
+      <p className="muted small">Price = cost per unit from the dealer's invoice. Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.</p>
+      {err && <div className="error">{err}</div>}
+      {saved && <div className="ok">Purchase #{saved.id} saved, {jod(saved.total_fils)} JOD.{saved.warnings.map(w => <div key={w} className="warn-text">⚠ {w}</div>)}</div>}
+      <DocFooter remark={remark} setRemark={setRemark} discount={discount} setDiscount={setDiscount} total={total} net={net}
+        extraLeft={<label className="check"><input type="checkbox" checked={allowNoExpiry} onChange={e => setAllowNoExpiry(e.target.checked)} /> Allow lines without expiry</label>}
+        onSave={save} canSave={lines.length > 0} />
+      <details className="f-recent">
+        <summary>Recent purchases</summary>
+        <table><thead><tr><th>#</th><th>Date</th><th>Dealer</th><th>Original V. No</th><th>Payment</th><th className="num">Net total (JOD)</th></tr></thead>
+          <tbody>{list.map(p => <Fragment key={p.id}>
+            <tr className="clickable" onClick={() => setOpen(open === p.id ? null : p.id)}><td>{p.id}</td><td>{dmy(p.invoice_date)}</td><td>{p.supplier_name}</td><td>{p.invoice_no}</td><td>{(p.payment_method ?? 'credit').toUpperCase()}</td><td className="num">{jod(p.total_fils)}</td></tr>
+            {open === p.id && <tr><td colSpan={6}><table className="inner"><tbody>{p.lines.map((l, i) =>
+              <tr key={i}><td>{l.product_name}</td><td>{l.qty}{l.bonus_qty ? ` + ${l.bonus_qty} bonus` : ''} {l.unit_name}</td><td>batch {l.batch_no || '—'}</td><td>exp {dmy(l.expiry_date) || '—'}</td><td className="num">{jod(l.line_total_fils)}</td></tr>)}
+              {!!p.discount_fils && <tr><td colSpan={4}>Invoice discount</td><td className="num">-{jod(p.discount_fils)}</td></tr>}
+              {p.notes && <tr><td colSpan={5} className="muted">Remark: {p.notes}</td></tr>}</tbody></table></td></tr>}
+          </Fragment>)}</tbody></table>
+      </details>
     </div>
   )
 }
