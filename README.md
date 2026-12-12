@@ -24,6 +24,7 @@ Status: **phase 1 (core)**. Returns, stock counts, reports, Falcon (Oracle) migr
 - **Backup & restore** (admin): download a backup file at any time; automatic backups every night at 00:00 (laptop time) and at Close day, last 30 kept; a midnight missed because the laptop was off or asleep or the app was closed is made as soon as the app runs again. The Backup page shows the last good backup and the next one, and admins see a red banner if a backup failed or none was made for over a day. Backups are optionally copied to a second folder such as a USB drive or OneDrive; restore from a backup file (the current data is saved as a safety copy first).
 
 ## Arabic screens (العربية)
+- **Menu:** the menu shows categories (Transactions, Items & stock, Daily & reports, Admin); click one to drop down its screens. **F2 saves** on every screen with a Save button (Sales, Purchase, returns, vouchers, Tally, item screens, dealers).
 - The **English / العربية** switch is at the bottom of the menu and on the sign-in screen. The choice is kept on this laptop.
 - In Arabic every screen, report, report note and message is shown in Arabic and laid out right to left. Item names, generic names, dealer names and other typed data stay exactly as entered. Numbers stay in Western digits.
 - How it works: screens are written in English; `frontend/src/i18n/index.ts` translates the text on the page from `frontend/src/i18n/ar.ts` (exact phrases first, then known message patterns from the server). To fix or add a translation, edit `ar.ts` and rebuild.

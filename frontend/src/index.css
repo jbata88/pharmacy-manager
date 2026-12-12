@@ -210,3 +210,13 @@ table.fgrid td.cap { text-transform: capitalize; width: 140px; color: var(--f-la
 .card .lang-switch button.on { background: var(--accent); border-color: var(--accent); }
 [dir=rtl] body { font-family: Tahoma, "Segoe UI", Arial, sans-serif; }
 [dir=rtl] input[type=number], [dir=rtl] .num, [dir=rtl] .num-t, [dir=rtl] .g-in.num { direction: ltr; text-align: left; }
+
+/* Menu categories (click to drop down their screens) */
+.sidebar .nav-cat-head { display: flex; align-items: center; justify-content: space-between; width: 100%; background: transparent; border: none; border-radius: 0; color: #fff; font-weight: 600; font-size: 14px; padding: 9px 18px; cursor: pointer; text-align: start; }
+.sidebar .nav-cat-head:hover { background: rgba(255,255,255,.08); }
+.sidebar .nav-cat .caret { font-size: 11px; opacity: .7; transition: transform .15s; transform: rotate(-90deg); }
+[dir=rtl] .sidebar .nav-cat .caret { transform: rotate(90deg); }
+.sidebar .nav-cat.open .caret { transform: none; }
+.sidebar .nav-cat.here > .nav-cat-head { color: #9fe0d4; }
+.sidebar .nav-cat-items { display: flex; flex-direction: column; background: rgba(0,0,0,.15); padding: 2px 0 6px; }
+.sidebar .nav-cat-items a { padding-inline-start: 32px; font-size: 14px; }

@@ -73,10 +73,6 @@ export default function SalePage() {
     } catch (x) { setErr((x as Error).message) }
   }
 
-  useEffect(() => {
-    const h = (e: globalThis.KeyboardEvent) => { if (e.key === 'F9' && lines.length && !dayClosed) { e.preventDefault(); complete() } }
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
-  })
 
   return (
     <div className="falcon">
@@ -119,7 +115,7 @@ export default function SalePage() {
       {done && <div className="ok">Sale #{done.id} saved: {jod(done.total_fils)} JOD ({PAYMENT_LABELS[done.payment_method]}).</div>}
       <DocFooter remark={remark} setRemark={setRemark} discount={discount} setDiscount={setDiscount} tax={tax} total={total} net={net}
         extraLeft={<label className="f-field"><span>Amount Paid</span><input className="f-short num" placeholder="0.000" value={paid} onChange={e => setPaid(e.target.value)} /></label>}
-        onSave={complete} canSave={lines.length > 0 && !dayClosed} saveLabel={<>Save <kbd>F9</kbd></>} />
+        onSave={complete} canSave={lines.length > 0 && !dayClosed} />
       <div className="f-prev">
         <span className="f-prev-title">Previous Sales Receipt Amount</span>
         <span>TOTAL <b>{jod(prev?.total ?? 0)}</b></span>

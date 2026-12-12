@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
-import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
 import { LangSwitch } from './components/LangSwitch'
 import Login from './pages/Login'
@@ -21,9 +21,19 @@ import Reports from './pages/Reports'
 import StockDocs from './pages/StockDocs'
 import { DailyInquiry, DailyTransactions, ItemInquiry, SalesCost, SalesProfit, SuggestedOrder, TallyAmounts } from './pages/Inquiry'
 
+// Menu categories, like Falcon's menus: click a category to show the screens under it.
+const NAV: { title: string; admin?: boolean; items: [string, string][] }[] = [
+  { title: 'Transactions', items: [['/sale', 'Sales'], ['/purchases', 'Purchase'], ['/return-sales', 'Return Sales'], ['/return-purchase', 'Return Purchase'], ['/voucher', 'IN/OUT Voucher'], ['/sales', 'Sales history']] },
+  { title: 'Items & stock', items: [['/products', 'Items'], ['/item-inquiry', 'Item Inquiry'], ['/suggested-order', 'Suggested Order'], ['/stock', 'Stock & expiry'], ['/suppliers', 'Dealers (suppliers)']] },
+  { title: 'Daily & reports', items: [['/tally', 'Tally Amounts'], ['/close-day', 'Close day'], ['/daily-transactions', 'Daily Transactions'], ['/daily-inquiry', 'Detail Daily Inquiry'], ['/sales-profit', 'Sales Profit List'], ['/sales-cost', 'Sales Cost'], ['/reports', 'Other reports']] },
+  { title: 'Admin', admin: true, items: [['/close-year', 'Close year'], ['/users', 'Users'], ['/backup', 'Backup']] },
+]
+
 export default function App() {
   const { user, loading, logout } = useAuth()
-  const navigate = useNavigate()
+  const location = useLocation()
+  const [openGroup, setOpenGroup] = useState<string | null>(null)  // null: show the category of the open screen
+  useEffect(() => setOpenGroup(null), [location.pathname])
   const [stopped, setStopped] = useState(false)
   const [backupWarning, setBackupWarning] = useState<string | null>(null)
   const isAdmin = user?.role === 'admin' && !user.must_change_password
@@ -38,9 +48,17 @@ export default function App() {
     setStopped(true)
   }
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'F2') { e.preventDefault(); navigate('/sale') } }
+    // F2 saves on every screen: it presses the screen's Save button (marked data-f2), if it is enabled.
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'F2') return
+      e.preventDefault()
+      const visible = (b: HTMLButtonElement) => b.offsetParent !== null
+      const near = (document.activeElement as HTMLElement | null)?.closest('form, .card, .modal')?.querySelector<HTMLButtonElement>('button[data-f2]')
+      const btn = (near && visible(near) ? near : null) ?? Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-f2]')).find(visible)
+      if (btn && !btn.disabled) btn.click()
+    }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
-  }, [navigate])
+  }, [])
   if (stopped) return <div className="center"><div className="card narrow"><h2>Pharmacy Manager is shut down</h2>
     <p>You can close this browser tab. To start again, double-click the Pharmacy Manager shortcut on your desktop.</p></div></div>
   if (loading) return <div className="center">Loading…</div>
@@ -52,31 +70,15 @@ export default function App() {
       <nav className="sidebar">
         <div className="brand">Pharmacy Manager</div>
         <NavLink to="/" end>Dashboard</NavLink>
-        <div className="nav-group">Transactions</div>
-        <NavLink to="/sale">Sales <kbd>F2</kbd></NavLink>
-        <NavLink to="/purchases">Purchase</NavLink>
-        <NavLink to="/return-sales">Return Sales</NavLink>
-        <NavLink to="/return-purchase">Return Purchase</NavLink>
-        <NavLink to="/voucher">IN/OUT Voucher</NavLink>
-        <NavLink to="/sales">Sales history</NavLink>
-        <div className="nav-group">Items &amp; stock</div>
-        <NavLink to="/products">Items</NavLink>
-        <NavLink to="/item-inquiry">Item Inquiry</NavLink>
-        <NavLink to="/suggested-order">Suggested Order</NavLink>
-        <NavLink to="/stock">Stock &amp; expiry</NavLink>
-        <NavLink to="/suppliers">Dealers (suppliers)</NavLink>
-        <div className="nav-group">Daily &amp; reports</div>
-        <NavLink to="/tally">Tally Amounts</NavLink>
-        <NavLink to="/close-day">Close day</NavLink>
-        <NavLink to="/daily-transactions">Daily Transactions</NavLink>
-        <NavLink to="/daily-inquiry">Detail Daily Inquiry</NavLink>
-        <NavLink to="/sales-profit">Sales Profit List</NavLink>
-        <NavLink to="/sales-cost">Sales Cost</NavLink>
-        <NavLink to="/reports">Other reports</NavLink>
-        {admin && <div className="nav-group">Admin</div>}
-        {admin && <NavLink to="/close-year">Close year</NavLink>}
-        {admin && <NavLink to="/users">Users</NavLink>}
-        {admin && <NavLink to="/backup">Backup</NavLink>}
+        {NAV.filter(g => !g.admin || admin).map(g => {
+          const here = g.items.some(([to]) => location.pathname === to)
+          const open = openGroup === null ? here : openGroup === g.title
+          return <div key={g.title} className={'nav-cat' + (open ? ' open' : '') + (here ? ' here' : '')}>
+            <button type="button" className="nav-cat-head" aria-expanded={open} onClick={() => setOpenGroup(open ? '' : g.title)}>
+              <span>{g.title}</span><span className="caret">▾</span></button>
+            {open && <div className="nav-cat-items">{g.items.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}</div>}
+          </div>
+        })}
         <div className="spacer" />
         <div className="who">{user.full_name || user.username} <span className="tag">{user.role}</span></div>
         <NavLink to="/password">Change password</NavLink>

@@ -85,7 +85,7 @@ export function TallyAmounts() {
         </>}</tbody>
       </table>
       {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
-      <button className="primary big" onClick={save}>Save</button>
+      <button className="primary big" data-f2 onClick={save}>Save <kbd>F2</kbd></button>
     </div>
     <h3>Today's hand-overs</h3>
     <table className="fgrid compact"><thead><tr><th>Time</th><th>From</th><th>To</th><th>Counted</th><th>Expected</th><th>Difference</th><th>Card</th><th>Remark</th></tr></thead>

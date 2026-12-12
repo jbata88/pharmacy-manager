@@ -162,7 +162,7 @@ function ItemForm({ suppliers, initial, onSaved, title }: { suppliers: Supplier[
       <label className="check"><input type="checkbox" checked={f.active} onChange={e => set({ active: e.target.checked })} /> Active</label>
     </div>
     {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
-    <button className="primary big" onClick={save}>Save</button>
+    <button className="primary big" data-f2 onClick={save}>Save <kbd>F2</kbd></button>
   </div>
 }
 
@@ -251,7 +251,7 @@ function ChangePrices() {
       <input className="f-search" placeholder="Search by item name, generic name or barcode" value={q} onChange={e => setQ(e.target.value)} />
       <button onClick={() => setQ('')}>Clear</button>
       <label className="check"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> Include items with no stock</label>
-      <button className="primary" disabled={!changed.length} onClick={save}>Save {changed.length || ''} change{changed.length === 1 ? '' : 's'}</button>
+      <button className="primary" data-f2 disabled={!changed.length} onClick={save}>Save {changed.length || ''} change{changed.length === 1 ? '' : 's'}</button>
     </div>
     {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
     <table className="fgrid">

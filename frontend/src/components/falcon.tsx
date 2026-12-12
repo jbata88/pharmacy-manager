@@ -176,7 +176,7 @@ export function DealerFields({ suppliers, value, onChange, inline = true }: { su
 }
 
 /** Remark, Discount, Tax and TOTAL / NET TOTAL, with the Save button on the right. */
-export function DocFooter({ remark, setRemark, discount, setDiscount, tax, total, net, children, onSave, saveLabel = 'Save', canSave, extraLeft }: {
+export function DocFooter({ remark, setRemark, discount, setDiscount, tax, total, net, children, onSave, saveLabel = <>Save <kbd>F2</kbd></>, canSave, extraLeft }: {
   remark: string; setRemark: (v: string) => void; discount?: string; setDiscount?: (v: string) => void; tax?: number
   total: number; net: number; children?: ReactNode; onSave: () => void; saveLabel?: ReactNode; canSave: boolean; extraLeft?: ReactNode
 }) {
@@ -194,7 +194,7 @@ export function DocFooter({ remark, setRemark, discount, setDiscount, tax, total
       <div><span>NET TOTAL</span><b>{jod(net)}</b></div>
     </div>
     {children}
-    <button className="primary big f-save" disabled={!canSave} onClick={onSave}>{saveLabel}</button>
+    <button className="primary big f-save" data-f2 disabled={!canSave} onClick={onSave}>{saveLabel}</button>
   </div>
 }
 
