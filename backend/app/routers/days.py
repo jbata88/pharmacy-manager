@@ -77,7 +77,7 @@ def close_day(body: CloseIn, user: User = Depends(current_user), db: Session = D
     out = closing_out(c)
     from ..backup import backup_now
     try:
-        out["backup"] = backup_now()  # end-of-day backup (also copied to the extra folder if set)
+        out["backup"] = backup_now(kind="close-day")  # end-of-day backup (also copied to the extra folder if set)
     except Exception as e:  # never block closing the day on a backup problem
         out["backup"] = {"path": None, "extra_error": str(e)}
     return out

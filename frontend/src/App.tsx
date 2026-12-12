@@ -14,7 +14,7 @@ import Suppliers from './pages/Suppliers'
 import Users from './pages/Users'
 import Dashboard from './pages/Dashboard'
 import CloseDay from './pages/CloseDay'
-import Backup from './pages/Backup'
+import Backup, { type BackupStatus } from './pages/Backup'
 import CloseYear from './pages/CloseYear'
 import Reports from './pages/Reports'
 
@@ -22,6 +22,13 @@ export default function App() {
   const { user, loading, logout } = useAuth()
   const navigate = useNavigate()
   const [stopped, setStopped] = useState(false)
+  const [backupWarning, setBackupWarning] = useState<string | null>(null)
+  const isAdmin = user?.role === 'admin' && !user.must_change_password
+  useEffect(() => {  // admins see a banner if the nightly backup failed or is overdue (checked every 10 minutes)
+    if (!isAdmin) return
+    const check = () => api<BackupStatus>('/backup/status').then(s => setBackupWarning(s.warning)).catch(() => {})
+    check(); const t = window.setInterval(check, 10 * 60 * 1000); return () => window.clearInterval(t)
+  }, [isAdmin])
   const shutdown = async () => {
     if (!window.confirm('Shut down Pharmacy Manager? Everything is already saved. Remember to close the day first.')) return
     try { await api('/shutdown', { method: 'POST' }) } catch { /* the server may stop before answering */ }
@@ -60,6 +67,7 @@ export default function App() {
         <button className="link" onClick={shutdown}>Shut down app</button>
       </nav>
       <main>
+        {admin && backupWarning && <div className="error">Backup problem: {backupWarning} <NavLink to="/backup">Open Backup page</NavLink></div>}
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/sale" element={<SalePage />} />

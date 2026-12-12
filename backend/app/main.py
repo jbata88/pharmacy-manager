@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
-from .backup import daily_backup
+from .backup import Scheduler
 from .db import Base, SessionLocal, add_missing_columns, engine
 from .models import User
 from .routers import auth, backup, catalog, days, years, reports, products, purchases, sales, stock, suppliers
@@ -33,8 +33,11 @@ def init_db() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
-    daily_backup()
+    scheduler = Scheduler()  # nightly 00:00 backup, plus catch-up of a missed one (first check runs now)
+    if os.environ.get("PHARMACY_NO_SCHEDULER") != "1":
+        scheduler.start()
     yield
+    scheduler.stop()
 
 
 app = FastAPI(title="Pharmacy Manager", lifespan=lifespan)

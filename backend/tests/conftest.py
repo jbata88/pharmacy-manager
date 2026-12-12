@@ -6,6 +6,7 @@ import pytest
 _tmp = tempfile.mkdtemp(prefix="pharmacy-test-")
 os.environ["PHARMACY_DATA_DIR"] = _tmp
 os.environ["PHARMACY_DB_URL"] = f"sqlite:///{_tmp}/test.db"
+os.environ["PHARMACY_NO_SCHEDULER"] = "1"  # tests drive the nightly backup by hand
 
 from fastapi.testclient import TestClient  # noqa: E402
 
