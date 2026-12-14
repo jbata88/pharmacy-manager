@@ -54,7 +54,12 @@ export const localDate = (d: Date = new Date()) =>
 /** A whole number of at least `min` from a number box (blank or decimals are corrected) */
 export const whole = (v: string, min = 1) => Math.max(min, Math.floor(Number(v)) || min)
 export const fmtDate = (s: string | null) => s ?? '—'
-export const fmtTime = (s: string) => new Date(s.replace(' ', 'T')).toLocaleString()
+/** Date and time as 13/12/2026 14:52 (the same on every laptop, whatever its Windows language) */
+export const fmtTime = (s: string) => {
+  const d = new Date(s.replace(' ', 'T')); if (isNaN(d.getTime())) return s
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 
 export const PAYMENT_LABELS: Record<string, string> = { cash: 'Cash', card: 'Credit card', credit: 'On account' }
 
