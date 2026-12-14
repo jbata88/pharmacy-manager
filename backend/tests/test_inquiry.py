@@ -156,3 +156,22 @@ def test_split_boxes_into_strips(client, admin, setup):
     # opening more boxes later changes nothing; a different pack size is refused
     assert client.post(f"/api/products/{p['id']}/split", headers=admin, json={"boxes": 1, "strips_per_box": 3}).json()["changed"] is False
     assert client.post(f"/api/products/{p['id']}/split", headers=admin, json={"boxes": 1, "strips_per_box": 4}).status_code == 400
+
+
+def test_order_preparation_lists_the_suppliers_items(client, admin, setup):
+    sup = setup["supplier"]["id"]
+    other = client.post("/api/suppliers", headers=admin, json={"name": "Other Dealer"}).json()["id"]
+    unit = [{"name": "box", "factor": 1, "sell_price_fils": 2000}]
+    # dealer on the item card, never bought: still listed
+    client.post("/api/products", headers=admin, json={"name": "Card Dealer Item", "units": unit, "supplier_id": sup, "cost_price_fils": 1200})
+    client.post("/api/products", headers=admin, json={"name": "Other Item", "units": unit, "supplier_id": other})
+    buy(client, admin, setup, "A", date.today() + timedelta(days=200), 2, cost=900)  # Panadol bought from this supplier
+    sell(client, admin, setup, 1)
+    rows = {r["name"]: r for r in client.get(f"/api/inquiry/order-prep?supplier_id={sup}", headers=admin).json()["rows"]}
+    assert set(rows) == {"Card Dealer Item", "Panadol 500mg"}
+    p = rows["Panadol 500mg"]
+    assert p["unit"] == "box" and p["factor"] == 3 and p["stock"] == round(5 / 3, 2) and p["sold_30_days"] == round(1 / 3, 2)
+    assert p["nearest_expiry"] == str(date.today() + timedelta(days=200)) and p["cost_fils"] == 900
+    c = rows["Card Dealer Item"]
+    assert c["stock"] == 0 and c["nearest_expiry"] is None and c["cost_fils"] == 1200
+    assert [r["name"] for r in client.get(f"/api/inquiry/order-prep?supplier_id={other}", headers=admin).json()["rows"]] == ["Other Item"]

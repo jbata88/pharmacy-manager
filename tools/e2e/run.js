@@ -346,6 +346,22 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     const n = await pg.locator('table tbody tr').count(); expect(n >= 1, 'rows ' + n); await shot(pg, 'en', 'suggested-order')
   })
 
+  await step('Stock', 'Orders preparation: pick a dealer, type quantities, order list below; kept after leaving the screen', async () => {
+    await go(pg, '/order-prep'); await F(pg, 'Dealer No').fill('1'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900)
+    const items = await pg.locator('table.order-items tbody tr').count(); expect(items >= 3, 'dealer items ' + items)
+    const names = await pg.locator('table.order-items tbody tr td:nth-child(2)').allInnerTexts()
+    const iP = names.findIndex(n => n.includes('PANADOL')), iV = names.findIndex(n => n.includes('VOLTFAST'))
+    await pg.locator('table.order-items tbody tr').nth(iP).locator('input.order-qty').fill('10')
+    await pg.locator('table.order-items tbody tr').nth(iV).locator('input.order-qty').fill('4'); await pg.waitForTimeout(300)
+    let list = await pg.locator('.order-list tbody tr').allInnerTexts()
+    expect(list.length === 2 && list.some(r => r.includes('PANADOL') && r.includes('10')) && list.some(r => r.includes('VOLTFAST') && r.includes('4')), 'order list ' + list.join(' | '))
+    await shot(pg, 'en', 'order-prep')
+    await go(pg, '/stock'); await go(pg, '/order-prep'); await pg.waitForTimeout(900)
+    list = await pg.locator('.order-list tbody tr').allInnerTexts(); expect(list.length === 2, 'order not kept: ' + list.join(' | '))
+    await pg.click('button:has-text("Clear order")'); await pg.waitForTimeout(300)
+    expect(!(await pg.locator('.order-list tbody tr').count()), 'not cleared')
+  })
+
   // ---------------------------------------------------------------- daily
   await step('Daily & reports', 'Tally Amounts: hand the drawer to DOAA with her password', async () => {
     await api(pg, '/auth/login', { body: { username: 'doaa', password: 'temp123' } })

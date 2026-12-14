@@ -10,7 +10,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import (Batch, CashTally, LegacyHistory, Product, PurchaseInvoice, PurchaseLine, Sale, SaleLine,
+from ..models import (Batch, CashTally, LegacyHistory, Product, ProductUnit, PurchaseInvoice, PurchaseLine, Sale, SaleLine,
                       StockDoc, StockDocLine, Supplier, User)
 from ..security import audit, current_user, verify_password
 
@@ -454,3 +454,55 @@ def item_inquiry(product_id: int, only_with_qty: bool = False, _: User = Depends
         "alternatives": alts,
         "info": {"dosage": p.dosage, "precautions": p.precautions, "interactions": p.interactions, "remarks": p.remarks},
     }
+
+
+# ---------------- Orders preparation ----------------
+
+@router.get("/order-prep")
+def order_prep(supplier_id: int, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """All items of one supplier (its dealer on the item card, or bought from it before) with stock, expiry,
+    order level, cost and recent sales, so the user can type how many boxes to order of each.
+    Quantities are in boxes (each item's largest unit)."""
+    bought = select(PurchaseLine.product_id).join(PurchaseInvoice).where(PurchaseInvoice.supplier_id == supplier_id)
+    batches = select(Batch.product_id).where(Batch.supplier_id == supplier_id)
+    legacy = select(LegacyHistory.product_id).where(LegacyHistory.supplier_id == supplier_id, LegacyHistory.product_id.is_not(None))
+    products = db.scalars(select(Product).where(Product.active.is_(True),
+                                                (Product.supplier_id == supplier_id) | Product.id.in_(bought)
+                                                | Product.id.in_(batches) | Product.id.in_(legacy))
+                          .order_by(Product.name)).all()
+    if not products:
+        return {"rows": []}
+    ids = [p.id for p in products]
+    today = date.today()
+    good, nearest, expired = {}, {}, {}
+    for pid, qty, exp in db.execute(select(Batch.product_id, Batch.qty_on_hand, Batch.expiry_date)
+                                    .where(Batch.product_id.in_(ids), Batch.qty_on_hand > 0)):
+        if exp is not None and exp < today:
+            expired[pid] = expired.get(pid, 0) + qty
+        else:
+            good[pid] = good.get(pid, 0) + qty
+            if exp is not None and (pid not in nearest or exp < nearest[pid]):
+                nearest[pid] = exp
+    since = today - timedelta(days=30)
+    sold = dict(db.execute(select(SaleLine.product_id, func.sum(SaleLine.base_qty)).join(Sale, Sale.id == SaleLine.sale_id)
+                           .where(Sale.status == "completed", SaleLine.product_id.in_(ids), func.date(Sale.created_at) >= str(since))
+                           .group_by(SaleLine.product_id)).all())
+    last_cost = {}
+    for pid, cost, uf in db.execute(select(PurchaseLine.product_id, PurchaseLine.unit_cost_fils, ProductUnit.factor)
+                                    .join(PurchaseInvoice).join(ProductUnit, ProductUnit.id == PurchaseLine.unit_id)
+                                    .where(PurchaseLine.product_id.in_(ids), PurchaseInvoice.supplier_id == supplier_id)
+                                    .order_by(PurchaseLine.id)):
+        last_cost[pid] = cost / (uf or 1)  # per base unit; the latest purchase from this supplier wins
+    rows = []
+    for p in products:
+        f = _big_factor(p)
+        big = max(p.units, key=lambda u: u.factor) if p.units else None
+        per_base = last_cost.get(p.id) or p.cost_price_fils or 0
+        cost_box = round(per_base * f) if per_base else None
+        rows.append({"product_id": p.id, "code": next((b.code for b in p.barcodes if b.kind != "qr"), ""), "name": p.name,
+                     "generic_name": p.generic_name, "unit": big.name if big else p.base_unit_name, "factor": f,
+                     "stock": round(good.get(p.id, 0) / f, 2), "expired": round(expired.get(p.id, 0) / f, 2),
+                     "nearest_expiry": nearest.get(p.id), "reorder_level": round(p.reorder_level / f, 2),
+                     "sold_30_days": round((sold.get(p.id) or 0) / f, 2), "cost_fils": cost_box,
+                     "price_fils": big.sell_price_fils if big else 0})
+    return {"rows": rows}

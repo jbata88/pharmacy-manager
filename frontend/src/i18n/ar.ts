@@ -1,6 +1,19 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Orders preparation": "تحضير الطلبيات",
+"Search this dealer's items by name, generic name or code": "ابحث في أصناف هذا المورد بالاسم أو الاسم العلمي أو الرمز",
+"Only items at or below the order level": "فقط الأصناف عند حد الطلب أو أقل",
+"Expired": "منتهي",
+"Sold (30 days)": "المباع (30 يوماً)",
+"Order Qty": "كمية الطلب",
+"No item matches.": "لا يوجد صنف مطابق.",
+"This dealer has no items yet (set the dealer on the item card, or buy from them).": "لا توجد أصناف لهذا المورد بعد (حدد المورد في بطاقة الصنف، أو اشترِ منه).",
+"Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Type the order quantity and press Enter to go to the next item.": "الكميات بالعلب (أكبر وحدة لكل صنف). المخزون لا يشمل العبوات المنتهية. المخزون الأحمر = عند حد الطلب أو أقل؛ الانتهاء البرتقالي = خلال 90 يوماً. اكتب كمية الطلب واضغط Enter للانتقال إلى الصنف التالي.",
+"Order list": "قائمة الطلبية",
+"No quantities typed yet. Type an Order Qty next to the items above.": "لم تُكتب كميات بعد. اكتب كمية الطلب بجانب الأصناف في الأعلى.",
+"Clear order": "مسح الطلبية",
+"Clear this order?": "مسح هذه الطلبية؟",
 "QR Code": "رمز QR",
 "QR code": "رمز QR",
 "Scan the QR code on the pack (optional)": "امسح رمز QR الموجود على العبوة (اختياري)",

@@ -12,7 +12,7 @@ type TallyStatus = { user_id: number; user_name: string; date: string; since: st
 type Tally = { id: number; user_name: string; to_user_name: string; created_at: string; counted_fils: number; expected_cash_fils: number; difference_fils: number; card_fils: number; credit_fils: number; notes: string }
 
 /** Save rows as a CSV file that Excel opens (UTF-8 with BOM). */
-function exportCsv(name: string, header: string[], rows: (string | number | null | undefined)[][]) {
+export function exportCsv(name: string, header: string[], rows: (string | number | null | undefined)[][]) {
   const esc = (v: string | number | null | undefined) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
   const csv = '﻿' + [header.map(t), ...rows].map(r => r.map(esc).join(',')).join('\r\n')
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; a.click()

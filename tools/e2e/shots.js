@@ -39,6 +39,10 @@ const OUT = `/tmp/e2e/guide/${lang}`; require('fs').mkdirSync(OUT, { recursive: 
   await tab(4).click(); await pg.waitForTimeout(800); await shot('item-prices')
   await go('/item-inquiry'); await pg.locator('main input').first().fill('P'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900); await shot('item-inquiry')
   await go('/suggested-order'); await pg.locator('button.primary').first().click(); await pg.waitForTimeout(900); await shot('suggested-order')
+  await go('/order-prep'); await pg.locator('.f-row input.f-short').first().fill('1'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900)
+  { const rows = pg.locator('table.order-items tbody tr'); const nm = await rows.locator('td:nth-child(2)').allInnerTexts()
+    await rows.nth(nm.findIndex(n => n.includes('PANADOL'))).locator('input.order-qty').fill('10'); await rows.nth(nm.findIndex(n => n.includes('SUNBLOCK'))).locator('input.order-qty').fill('6') }
+  await pg.waitForTimeout(400); await shot('order-prep', true); await clearDrafts()
   await go('/stock'); await pg.locator('input.with-icon').first().fill(lang === 'ar' ? 'pana' : 'pana'); await pg.waitForTimeout(500); await shot('stock')
   await go('/suppliers'); await shot('dealers')
   await go('/tally'); await shot('tally')

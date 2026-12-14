@@ -1,3 +1,4 @@
+import OrderPrep from './pages/OrderPrep'
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
@@ -24,7 +25,7 @@ import { DailyInquiry, DailyTransactions, ItemInquiry, SalesCost, SalesProfit, S
 // Menu categories, like Falcon's menus: click a category to show the screens under it.
 const NAV: { title: string; admin?: boolean; items: [string, string][] }[] = [
   { title: 'Transactions', items: [['/sale', 'Sales'], ['/purchases', 'Purchase'], ['/return-sales', 'Return Sales'], ['/return-purchase', 'Return Purchase'], ['/voucher', 'IN/OUT Voucher'], ['/sales', 'Sales history']] },
-  { title: 'Items & stock', items: [['/products', 'Items'], ['/item-inquiry', 'Item Inquiry'], ['/suggested-order', 'Suggested Order'], ['/stock', 'Stock & expiry'], ['/suppliers', 'Dealers (suppliers)']] },
+  { title: 'Items & stock', items: [['/products', 'Items'], ['/item-inquiry', 'Item Inquiry'], ['/suggested-order', 'Suggested Order'], ['/order-prep', 'Orders preparation'], ['/stock', 'Stock & expiry'], ['/suppliers', 'Dealers (suppliers)']] },
   { title: 'Daily & reports', items: [['/tally', 'Tally Amounts'], ['/close-day', 'Close day'], ['/daily-transactions', 'Daily Transactions'], ['/daily-inquiry', 'Detail Daily Inquiry'], ['/sales-profit', 'Sales Profit List'], ['/sales-cost', 'Sales Cost'], ['/reports', 'Other reports']] },
   { title: 'Admin', admin: true, items: [['/close-year', 'Close year'], ['/users', 'Users'], ['/backup', 'Backup']] },
 ]
@@ -107,6 +108,7 @@ export default function App() {
           <Route path="/sales-profit" element={<SalesProfit />} />
           <Route path="/sales-cost" element={<SalesCost />} />
           <Route path="/suggested-order" element={<SuggestedOrder />} />
+          <Route path="/order-prep" element={<OrderPrep />} />
           <Route path="/item-inquiry" element={<ItemInquiry />} />
           <Route path="/voucher" element={<StockDocs key="v" kind="voucher" />} />
           <Route path="/stock" element={<Stock />} />
