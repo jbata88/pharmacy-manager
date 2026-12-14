@@ -48,7 +48,7 @@ export default function OrderPrep() {
       <div className="f-row">
         <input className="with-icon order-search" placeholder="Search this dealer's items by name, generic name or code" value={q} onChange={e => setQ(e.target.value)} />
         <label className="check"><input type="checkbox" checked={low} onChange={e => setLow(e.target.checked)} /> Only items at or below the order level</label>
-        <span className="muted">{shown.length} of {rows.length} items</span>
+        <span className="muted">{`${shown.length} of ${rows.length} items`}</span>
       </div>
       <div className="scroll-x f-scroll"><table className="fgrid compact order-items">
         <thead><tr><th>Item Code</th><th>Item Name</th><th>Unit</th><th className="w-qty">Stock</th><th className="w-exp">Nearest expiry</th><th className="w-qty">Expired</th>
@@ -81,7 +81,7 @@ export default function OrderPrep() {
         <thead><tr><th>#</th><th>Item Code</th><th>Item Name</th><th>Unit</th><th className="w-qty">Order Qty</th><th className="w-money">Cost</th><th className="w-money">Total</th></tr></thead>
         <tbody>{order.map((r, i) => <tr key={r.product_id}><td>{i + 1}</td><td className="small">{r.code}</td><td>{r.name}</td><td>{r.unit}</td>
           <td className="num-t"><b>{r.qty}</b></td><td className="num-t">{r.cost_fils != null ? jod(r.cost_fils) : '—'}</td><td className="num-t">{r.cost_fils != null ? jod(r.cost_fils * r.qty) : '—'}</td></tr>)}</tbody>
-        <tfoot><tr><th colSpan={4}>{order.length} items</th><th className="num">{order.reduce((s, r) => s + r.qty, 0)}</th><th /><th className="num">{jod(total)}</th></tr></tfoot>
+        <tfoot><tr><th colSpan={4}>{`${order.length} items`}</th><th className="num">{order.reduce((s, r) => s + r.qty, 0)}</th><th /><th className="num">{jod(total)}</th></tr></tfoot>
       </table> : <p className="muted">No quantities typed yet. Type an Order Qty next to the items above.</p>}
       <div className="f-row no-print">
         <button disabled={!order.length} onClick={() => exportCsv(`order-${dealer?.name ?? sid}-${localDate()}.csv`, ['Item Code', 'Item Name', 'Unit', 'Order Qty', 'Cost', 'Total'],
