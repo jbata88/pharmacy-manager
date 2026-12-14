@@ -206,3 +206,12 @@ def test_return_search_route_and_build_stamp(client, admin, setup):
     from app.version import code_stamp
     h = client.get("/api/health").json()
     assert h["build"] == code_stamp() and h["pid"]
+
+
+def test_pack_qr_code_finds_sales_and_returns(client, admin, setup):
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 1)
+    sell(client, admin, setup, 1)
+    qr = "0106291100000011172805311" + "0ANY"  # a pack QR of Panadol (only its barcode is saved)
+    assert len(client.get("/api/docs/returnable", headers=admin, params={"q": qr, "by": "code"}).json()) == 1
+    assert len(client.get("/api/sales", headers=admin, params={"q": qr}).json()) == 1
+    assert [p["name"] for p in client.get("/api/products", headers=admin, params={"q": qr}).json()] == ["Panadol 500mg"]

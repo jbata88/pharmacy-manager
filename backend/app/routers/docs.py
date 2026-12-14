@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..days import require_open
+from ..codes import product_ids_for_code
 from ..db import get_db
 from ..models import Barcode, Batch, Product, ProductUnit, Sale, SaleLine, StockDoc, StockDocLine, Supplier, User
 from ..security import audit, current_user
@@ -139,8 +140,7 @@ def returnable(q: str = "", by: str = "", limit: int = 40, _: User = Depends(cur
     num = q.lstrip("#")
     if by != "name" and num.isdigit() and len(num) <= 7:
         conds.append(Sale.id == int(num))
-    code_ids = select(Barcode.product_id).where(func.lower(Barcode.code) == q.lower())
-    conds.append(SaleLine.product_id.in_(code_ids))
+    conds.append(SaleLine.product_id.in_(product_ids_for_code(q)))  # barcode, short code or a pack QR code
     if by != "code" and not q.startswith("#"):  # by=code: Item Code box (barcode, short code, receipt no) only
         like = f"%{q.lower()}%"
         conds += [func.lower(Product.name).like(like), func.lower(Product.generic_name).like(like)]

@@ -64,7 +64,7 @@ export default function Stock() {
           <label>Expiry<input type="date" value={ob.expiry} onChange={e => setOb({ ...ob, expiry: e.target.value })} /></label>
           <label>Qty ({opening.base_unit_name})<QtyInput className="" value={ob.qty} onChange={n => setOb({ ...ob, qty: n })} /></label>
           <label>Cost per {opening.base_unit_name} (JOD)<input value={ob.cost} onChange={e => setOb({ ...ob, cost: e.target.value })} /></label>
-          <button className="primary">Add</button><button type="button" onClick={() => setOpening(null)}>Cancel</button>
+          <button className="primary" data-f2>Add <kbd>F2</kbd></button><button type="button" onClick={() => setOpening(null)}>Cancel</button>
         </form>}
         {err && <div className="error">{err}</div>}
       </details>}
@@ -78,7 +78,7 @@ export default function Stock() {
         <label>Note (optional)<input value={woF.note} onChange={e => setWoF({ ...woF, note: e.target.value })} /></label>
         <p className="muted">Value lost at cost: <b>{jod(woF.qty * wo.cost_per_base_fils)} JOD</b>. This removes the stock and shows in the Write-off log report.</p>
         {woErr && <div className="error">{woErr}</div>}
-        <div className="row"><button className="primary">Write off</button><button type="button" onClick={() => setWo(null)}>Cancel</button></div>
+        <div className="row"><button className="primary" data-f2>Write off <kbd>F2</kbd></button><button type="button" onClick={() => setWo(null)}>Cancel</button></div>
       </form></div>}
       {tab === 'expiring' && <div className="row">Show batches expiring within
         <select value={days} onChange={e => setDays(+e.target.value)}>{[30, 60, 90, 180, 365].map(d => <option key={d} value={d}>{d} days</option>)}</select>

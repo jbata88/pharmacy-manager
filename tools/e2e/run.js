@@ -421,6 +421,127 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     await c2.close()
   })
 
+  // ---------------------------------------------------------------- more checks (full cycle, 14 Dec)
+  const staff = async () => {
+    const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p2 = await c2.newPage(); p2.on('dialog', d => d.accept())
+    await p2.goto(U); await p2.getByLabel('Username').fill('doaa'); await p2.getByLabel('Password').fill('doaa456'); await p2.click('button:has-text("Sign in")'); await p2.waitForTimeout(800)
+    return { c2, p2 }
+  }
+  const clearDrafts = () => pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
+  await step('More checks', 'Staff user enters a Return Sales on the screen', async () => {
+    const { c2, p2 } = await staff()
+    await p2.goto(U + '/return-sales'); await p2.waitForTimeout(700)
+    await p2.locator('tr.entry input.sold-search').focus(); await p2.keyboard.type('NEUROFEN'); await p2.waitForTimeout(700); await p2.keyboard.press('Enter'); await p2.waitForTimeout(600)
+    await p2.keyboard.press('F2'); await p2.waitForTimeout(800)
+    const m = (await p2.locator('.ok, .error').allInnerTexts()).join(); expect(m.includes('saved'), 'staff return: ' + m)
+    await c2.close()
+  })
+  await step('More checks', 'Staff user changes their own password on the Change password screen', async () => {
+    const { c2, p2 } = await staff()
+    await p2.goto(U + '/password'); await p2.waitForTimeout(500)
+    await p2.getByLabel('Current password').fill('doaa456'); await p2.getByLabel('New password (6+ characters)').fill('doaa789'); await p2.getByLabel('Repeat new password').fill('doaa789')
+    await p2.keyboard.press('F2'); await p2.waitForTimeout(800)
+    const r = await api(p2, '/auth/login', { body: { username: 'doaa', password: 'doaa789' } }); expect(r.status === 200, 'new password login ' + r.status)
+    const r2 = await api(p2, '/auth/login', { body: { username: 'doaa', password: 'doaa456' } }); expect(r2.status === 401, 'old password still works ' + r2.status)
+    await c2.close()
+    // later steps sign in with doaa456: put it back
+    const u = (await api(pg, '/users')).body.find(x => x.username === 'doaa')
+    await api(pg, `/users/${u.id}`, { method: 'PATCH', body: { reset_password: 'doaa456' } })
+  })
+  await step('More checks', 'A disabled user cannot sign in; enabling them again works', async () => {
+    await go(pg, '/users'); await pg.locator('tr:has-text("doaa") button:has-text("disable")').click(); await pg.waitForTimeout(600)
+    let r = await api(pg, '/auth/login', { body: { username: 'doaa', password: 'doaa456' } }); const bad = r.status
+    await pg.locator('tr:has-text("doaa") button:has-text("enable")').click(); await pg.waitForTimeout(600)
+    expect(bad >= 400, 'disabled user signed in: ' + bad)
+  })
+  await step('More checks', 'Voiding a sale that has returns is refused with a clear message', async () => {
+    const sales = (await api(pg, '/sales?q=VOLTFAST')).body
+    const withReturn = sales.find(s => s.status === 'completed')
+    const r = await api(pg, `/sales/${withReturn.id}/void`, { method: 'POST' })
+    expect(r.status === 409 && /returned/.test(r.body.detail), 'void after return: ' + r.status + ' ' + JSON.stringify(r.body))
+  })
+  await step('More checks', 'Return Sales: receipt number and a pack QR code in Item Code; a fully returned sale cannot be returned again', async () => {
+    await clearDrafts(); await go(pg, '/return-sales')
+    const sale = (await api(pg, '/sales?q=AUGMENTIN')).body.find(s => s.status === 'completed')
+    await pg.locator('tr.entry input.code').focus(); await pg.keyboard.type('#' + sale.id); await pg.keyboard.press('Enter'); await pg.waitForTimeout(800)
+    let rows = await pg.locator('.sold-list li.sold-row:not(.hint)').allInnerTexts(); let names = await lineNames(pg)
+    expect(names.some(n => n.includes('AUGMENTIN')) || rows.some(r => r.includes('#' + sale.id)), 'receipt search: ' + names.join() + rows.join('|'))
+    await clearDrafts(); await go(pg, '/return-sales')
+    await pg.locator('tr.entry input.code').focus(); await pg.keyboard.type('01050001234567891729123110X1'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(800)
+    rows = await pg.locator('.sold-list li.sold-row:not(.hint)').allInnerTexts(); names = await lineNames(pg)
+    expect(names.some(n => n.includes('AUGMENTIN')) || rows.some(r => r.includes('AUGMENTIN')), 'QR search: ' + names.join() + rows.join('|'))
+    // Voltfast: return what is left of its sale, then it cannot be returned again
+    const left = (await api(pg, '/docs/returnable?q=VOLTFAST&by=name')).body.find(x => x.can_return_base > 0)
+    if (left) await api(pg, '/docs', { body: { kind: 'sale_return', payment_method: 'cash', lines: [{ product_id: left.product_id, unit_id: left.unit_id, qty: left.can_return_base / left.factor, sale_line_id: left.sale_line_id }] } })
+    const again = await api(pg, '/docs', { body: { kind: 'sale_return', payment_method: 'cash', lines: [{ product_id: (left || {}).product_id, unit_id: (left || {}).unit_id, qty: 1, sale_line_id: (left || {}).sale_line_id }] } })
+    expect(!left || again.status === 409, 'returned twice: ' + again.status)
+    await clearDrafts()
+  })
+  await step('More checks', 'Purchase: an already expired date and a line without expiry are refused; buying in strips works', async () => {
+    await clearDrafts(); await go(pg, '/purchases'); await F(pg, 'Dealer No').fill('1'); await pg.keyboard.press('Tab')
+    await pg.locator('.f-field:has-text("Original V. No") input').fill('EXP-1')
+    await scanCode(pg, 'N', 1); await pg.keyboard.press('Enter'); await pg.keyboard.type('01012020'); await pg.keyboard.press('Enter')
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(800); let m = (await msgs(pg)).join(); expect(/expired/i.test(m), 'expired accepted: ' + m)
+    await pg.locator('table.fgrid tr.line button.x').first().click(); await scanCode(pg, 'N', 1)
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(800); m = (await msgs(pg)).join(); expect(/expiry/i.test(m), 'no-expiry accepted: ' + m)
+    // buy Panadol by the strip
+    await pg.locator('table.fgrid tr.line button.x').first().click()
+    const before = (await api(pg, '/products/code/P')).body[0].qty_on_hand
+    await scanCode(pg, 'P', 4); const row = pg.locator('table.fgrid tbody tr.line').first()
+    await row.locator('select').first().selectOption({ label: 'strip' }); await row.locator('input').nth(2).fill('01012029').catch(() => {})
+    const exp = row.locator('input[placeholder*="/"], input.exp').first(); if (await exp.count()) { await exp.fill('01/01/2029') }
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(900); m = (await msgs(pg)).join()
+    const after = (await api(pg, '/products/code/P')).body[0].qty_on_hand
+    expect(after === before + 4, `strips purchase ${before} -> ${after}: ${m}`)
+    await clearDrafts()
+  })
+  await step('More checks', 'F3 split: asking for more boxes than in stock is refused; Escape closes the window', async () => {
+    await clearDrafts(); await go(pg, '/sale'); await pg.keyboard.press('F3'); await pg.waitForTimeout(400)
+    await pg.keyboard.type('AUG'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(600)
+    const boxes = pg.locator('.split-modal input').nth(1); await boxes.fill('999')
+    const strips = pg.locator('.split-modal input').nth(2); if (await strips.isEditable()) await strips.fill('2')
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(700)
+    const m = (await pg.locator('.split-modal .error').allInnerTexts()).join(); expect(/only|stock/i.test(m), 'split over stock: ' + m)
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); expect(!(await pg.locator('.split-modal').count()), 'window still open')
+  })
+  await step('More checks', 'Tally: a wrong receiver password is refused', async () => {
+    await go(pg, '/tally'); await pg.locator('.f-field:has-text("Cash Amount") input').fill('1')
+    await pg.locator('.f-field:has-text("To User No") select').selectOption({ index: 1 })
+    await pg.locator('.f-field:has-text("User Password") input').fill('wrong-one'); await pg.keyboard.press('F2'); await pg.waitForTimeout(800)
+    const m = (await msgs(pg)).join(); expect(/wrong/i.test(m), 'wrong password accepted: ' + m)
+  })
+  await step('More checks', 'Sorting on other lists: Sales history by total, Stock by expiry, Dealers by name', async () => {
+    const check = async (path, prep, title) => {
+      await go(pg, path); if (prep) await prep()
+      const table = pg.locator('table').filter({ has: pg.locator('thead th', { hasText: title }) }).first()
+      const th = table.locator('thead th', { hasText: title }).first(); await th.click(); await pg.waitForTimeout(300)
+      return (await th.getAttribute('class') || '').includes('sort-asc')
+    }
+    expect(await check('/sales', () => pg.click('button:has-text("Today")'), 'Total'), 'sales history not sortable')
+    expect(await check('/stock', null, 'Expiry'), 'stock not sortable')
+    expect(await check('/suppliers', null, 'Name'), 'dealers not sortable')
+  })
+  await step('More checks', 'Dashboard shows today\'s sales and alerts', async () => {
+    await go(pg, '/'); const t = await pg.locator('main').innerText(); expect(/sales/i.test(t) && /\d/.test(t), 'dashboard: ' + t.slice(0, 200))
+  })
+  await step('More checks', 'Jordan drug list import: preview a small CSV and import it', async () => {
+    const fs = require('fs'); const f = '/tmp/e2e/druglist.csv'
+    fs.writeFileSync(f, 'Trade Name,Scientific Name,Strength,Price,Barcode\nTESTOCAL 500MG,Calcium carbonate,500mg,2.750,6299999000011\nTESTOVIT D3,Cholecalciferol,1000IU,3.100,6299999000028\n')
+    await go(pg, '/products'); await pg.click('.tabs button:has-text("Import")'); await pg.waitForTimeout(500)
+    await pg.locator('input[type=file]').setInputFiles(f); await pg.waitForTimeout(1200)
+    await pg.click('button.primary:has-text("Import")'); await pg.waitForTimeout(1500)
+    const r = (await api(pg, '/products?q=TESTO')).body; expect(r.length === 2, 'imported ' + r.length + ' ' + (await msgs(pg)).join())
+  })
+  await step('More checks', 'Every screen and tab opens in English with no error message', async () => {
+    const bad = []
+    for (const p of ['/', '/sale', '/purchases', '/return-sales', '/return-purchase', '/voucher', '/sales', '/products', '/item-inquiry', '/suggested-order', '/order-prep', '/stock', '/suppliers', '/tally', '/close-day', '/daily-transactions', '/daily-inquiry', '/sales-profit', '/sales-cost', '/reports', '/close-year', '/users', '/backup', '/password']) {
+      await go(pg, p); const e = (await pg.locator('.error').allInnerTexts()).filter(x => !/were not closed/.test(x)); if (e.length) bad.push(p + ': ' + e.join())  // Close year rightly says today is not closed yet
+    }
+    await go(pg, '/products'); const n = await pg.locator('.tabs button').count()
+    for (let i = 0; i < n; i++) { await pg.locator('.tabs button').nth(i).click(); await pg.waitForTimeout(300); const e = await pg.locator('.error').allInnerTexts(); if (e.length) bad.push('items tab ' + i + ': ' + e.join()) }
+    expect(!bad.length, bad.join(' | '))
+  })
+
   // ---------------------------------------------------------------- backup
   await step('Backup', 'Back up now, download a backup file, backup status is OK', async () => {
     await go(pg, '/backup'); await pg.click('button:has-text("Back up now")'); await pg.waitForTimeout(1000)
@@ -440,11 +561,17 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     await pg.click('.sidebar .lang-switch button:has-text("العربية")'); await pg.waitForTimeout(900)
     expect(await pg.evaluate(() => document.dir) === 'rtl', 'not rtl')
     const left = new Set()
-    const data = /PANADOL|AUGMENTIN|NEUROFEN|VOLTFAST|SUNBLOCK|FUCIDIN|AFTER BACKUP|TEST|Paracetamol|Amoxicillin|Ibuprofen|Diclofenac|Sunscreen|GHAD|CITY|doaa|Doaa|admin|Ahmad|DELETE ALL DATA|Enter|OneDrive|Google|USB|Excel|CSV|JFDA|pharmacy|\.db|backups|PharmacyBackups|English|F2|Administrator|C:\\|E:\\|\/tmp/
-    for (const p of ['/', '/sale', '/purchases', '/return-sales', '/return-purchase', '/voucher', '/sales', '/products', '/item-inquiry', '/suggested-order', '/stock', '/suppliers', '/tally', '/close-day', '/daily-transactions', '/daily-inquiry', '/sales-profit', '/sales-cost', '/reports', '/close-year', '/users', '/backup', '/password']) {
+    const data = /TESTO|Calcium carbonate|Cholecalciferol|PANADOL|AUGMENTIN|NEUROFEN|VOLTFAST|SUNBLOCK|FUCIDIN|AFTER BACKUP|TEST|Paracetamol|Amoxicillin|Ibuprofen|Diclofenac|Sunscreen|GHAD|CITY|doaa|Doaa|admin|Ahmad|DELETE ALL DATA|Enter|OneDrive|Google|USB|Excel|CSV|JFDA|pharmacy|\.db|backups|PharmacyBackups|English|F2|Administrator|C:\\|E:\\|\/tmp/
+    for (const p of ['/', '/sale', '/purchases', '/return-sales', '/return-purchase', '/voucher', '/sales', '/products', '/item-inquiry', '/suggested-order', '/order-prep', '/stock', '/suppliers', '/tally', '/close-day', '/daily-transactions', '/daily-inquiry', '/sales-profit', '/sales-cost', '/reports', '/close-year', '/users', '/backup', '/password']) {
       await go(pg, p)
+      if (p === '/order-prep') { await pg.locator('.f-row input.f-short').first().fill('1'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(800) }
       for (const t of await pg.evaluate(() => { const o = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const v = n.nodeValue.trim(); if (/[a-z]{3,}/.test(v) && !n.parentElement.closest('[data-no-tr],code')) o.push(v) } return o }))
         if (!data.test(t)) left.add(p + ': ' + t)
+    }
+    await go(pg, '/products'); for (let i = 1; i < await pg.locator('.tabs button').count(); i++) {
+      await pg.locator('.tabs button').nth(i).click(); await pg.waitForTimeout(400)
+      for (const t of await pg.evaluate(() => { const o = []; const w = document.createTreeWalker(document.querySelector('main') || document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const v = n.nodeValue.trim(); if (/[a-z]{3,}/.test(v) && !n.parentElement.closest('[data-no-tr],code')) o.push(v) } return o }))
+        if (!data.test(t)) left.add('items tab ' + i + ': ' + t)
     }
     await go(pg, '/sale'); await pg.keyboard.press('F3'); await pg.waitForTimeout(400); await pg.keyboard.type('P'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(700); await shot(pg, 'ar', 'split')
     for (const t of await pg.evaluate(() => { const o = []; const w = document.createTreeWalker(document.querySelector('.split-modal'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const v = n.nodeValue.trim(); if (/[a-z]{3,}/.test(v)) o.push(v) } return o })) if (!data.test(t)) left.add('split: ' + t)
@@ -462,6 +589,10 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     await pg.click('.sidebar .lang-switch button:has-text("English")'); await pg.waitForTimeout(900); expect(await pg.evaluate(() => document.dir) === 'ltr', 'not ltr')
   })
   await step('General', 'No script errors in the browser during the whole run', async () => { expect(!pageErrors.length, pageErrors.slice(0, 3).join(' | ')) })
+  await step('General', 'Shut down app (menu) stops the program', async () => {
+    await go(pg, '/'); await pg.click('.sidebar button:has-text("Shut down app"), .sidebar a:has-text("Shut down app")'); await pg.waitForTimeout(2500)
+    const up = await fetch(U + '/api/health').then(() => true).catch(() => false); expect(!up, 'still running')
+  })
 
   fs.writeFileSync('/tmp/e2e/results.json', JSON.stringify(results, null, 1))
   console.log(`\n${results.filter(r => r.ok).length} passed, ${results.filter(r => !r.ok).length} failed`)

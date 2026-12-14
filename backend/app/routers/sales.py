@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..days import require_open
+from ..codes import product_ids_for_code
 from ..db import get_db
 from ..models import Barcode, Product, ProductUnit, Sale, SaleLine, User
 from ..schemas import SaleIn, SaleLineOut, SaleOut
@@ -84,7 +85,7 @@ def list_sales(day: date | None = None, date_from: date | None = None, date_to: 
     if q.strip():
         like = f"%{q.strip()}%"
         matching = select(Product.id).where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
-                                                Product.id.in_(select(Barcode.product_id).where(Barcode.code == q.strip()))))
+                                                Product.id.in_(product_ids_for_code(q))))
         stmt = stmt.where(Sale.id.in_(select(SaleLine.sale_id).where(SaleLine.product_id.in_(matching))))
         matched = set(db.scalars(matching).all())
     return [sale_out(s, matched) for s in db.scalars(stmt.order_by(Sale.id.desc()).limit(min(limit, 1000))).all()]

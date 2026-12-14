@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from ..codes import product_ids_for_code
 from ..db import get_db
 from ..models import Barcode, Batch, Product, ProductUnit, PurchaseLine, SaleLine, User
 from ..schemas import ProductIn, ProductOut
@@ -79,7 +80,7 @@ def search_products(q: str = "", include_inactive: bool = False, in_stock: bool 
     if q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
-                              Product.id.in_(select(Barcode.product_id).where(Barcode.code == q.strip()))))
+                              Product.id.in_(product_ids_for_code(q))))
     if in_stock:
         today = date.today()
         stmt = stmt.where(Product.id.in_(select(Batch.product_id).where(
@@ -219,7 +220,7 @@ def price_list(q: str = "", in_stock: bool = True, limit: int = 300,
     if q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
-                              Product.id.in_(select(Barcode.product_id).where(Barcode.code == q.strip()))))
+                              Product.id.in_(product_ids_for_code(q))))
     stock = (select(Batch.product_id, func.sum(Batch.qty_on_hand).label("qty"), func.min(Batch.expiry_date).label("exp"))
              .where(Batch.qty_on_hand > 0).group_by(Batch.product_id).subquery())
     stmt = stmt.add_columns(stock.c.qty, stock.c.exp).outerjoin(stock, stock.c.product_id == Product.id)

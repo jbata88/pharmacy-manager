@@ -56,6 +56,7 @@ const rules: Rule[] = [
   [/^Order list: (.+)$/s, m => `قائمة الطلبية: ${m[1]}`],
   [/^(\d+) of (\d+) items$/, m => `${m[1]} من ${m[2]} صنف`],
   [/^(\d+) items$/, m => `${m[1]} صنف`],
+  [/^([\d.]+) (box|strip|Box|Strip)$/, m => `${m[1]} ${units(m[2])}`],
   [/^Line (\d+): (.*)$/s, m => `السطر ${m[1]}: ${tr(m[2])}`],
   [/^Not enough stock of (.+?)( with expiry ([\d/]+))?: (\S+) (\S+) (in stock|left that is not expired), (\S+) needed$/s,
     m => `لا يوجد مخزون كافٍ من ${m[1]}${m[3] ? ` بتاريخ انتهاء ${m[3]}` : ''}: المتوفر ${m[4]} ${units(m[5])}، والمطلوب ${m[7]}`],
