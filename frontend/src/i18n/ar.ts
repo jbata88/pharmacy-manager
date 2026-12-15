@@ -1,6 +1,13 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Last Cost": "آخر كلفة",
+"Cost Price": "سعر الكلفة",
+"Finish order": "إنهاء الطلبية",
+"open": "فتح",
+"Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional: an empty Cost Price uses the last cost. Enter goes to the next item.": "الكميات بالعلب (أكبر وحدة لكل صنف). المخزون لا يشمل العبوات المنتهية. المخزون الأحمر = عند حد الطلب أو أقل؛ الانتهاء البرتقالي = خلال 90 يوماً. البونص وسعر الكلفة اختياريان: إذا تُرك سعر الكلفة فارغاً تُستخدم آخر كلفة. Enter ينقلك إلى الصنف التالي.",
+"No quantities typed yet. Choose a dealer and type an Order Qty next to the items you need.": "لم تُكتب كميات بعد. اختر مورداً واكتب كمية الطلب بجانب الأصناف التي تحتاجها.",
+"Finish this order? The order list will be emptied. Export or print it first if you need a copy.": "إنهاء هذه الطلبية؟ ستُفرغ قائمة الطلبية. صدّرها أو اطبعها أولاً إذا احتجت نسخة.",
 "Orders preparation": "تحضير الطلبيات",
 "Search this dealer's items by name, generic name or code": "ابحث في أصناف هذا المورد بالاسم أو الاسم العلمي أو الرمز",
 "Only items at or below the order level": "فقط الأصناف عند حد الطلب أو أقل",

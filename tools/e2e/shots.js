@@ -41,7 +41,8 @@ const OUT = `/tmp/e2e/guide/${lang}`; require('fs').mkdirSync(OUT, { recursive: 
   await go('/suggested-order'); await pg.locator('button.primary').first().click(); await pg.waitForTimeout(900); await shot('suggested-order')
   await go('/order-prep'); await pg.locator('.f-row input.f-short').first().fill('1'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900)
   { const rows = pg.locator('table.order-items tbody tr'); const nm = await rows.locator('td:nth-child(2)').allInnerTexts()
-    await rows.nth(nm.findIndex(n => n.includes('PANADOL'))).locator('input.order-qty').fill('10'); await rows.nth(nm.findIndex(n => n.includes('SUNBLOCK'))).locator('input.order-qty').fill('6') }
+    await rows.nth(nm.findIndex(n => n.includes('PANADOL'))).locator('input.order-qty').fill('10'); const sb = rows.nth(nm.findIndex(n => n.includes('SUNBLOCK'))); await sb.locator('input.order-qty').fill('6'); await sb.locator('input.order-bonus').fill('1'); await sb.locator('input.order-cost').fill('5.750') }
+  await pg.locator('.f-row input.f-short').first().fill('2'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900); await pg.locator('table.order-items tbody tr input.order-qty').first().fill('2')
   await pg.waitForTimeout(400); await shot('order-prep', true); await clearDrafts()
   await go('/stock'); await pg.locator('input.with-icon').first().fill(lang === 'ar' ? 'pana' : 'pana'); await pg.waitForTimeout(500); await shot('stock')
   await go('/suppliers'); await shot('dealers')

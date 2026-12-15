@@ -240,7 +240,11 @@ table thead th.sort-desc::after { content: " ▼"; font-size: .75em; }
 /* Orders preparation */
 .order-search { min-width: 360px; }
 table.order-items tr.picked td { background: #eef8f5; }
-table.order-items input.order-qty { width: 70px; }
+table.order-items input.order-qty, table.order-items input.order-bonus { width: 64px; }
+table.order-items input.order-cost { width: 84px; }
+.order-list tr.order-dealer td { background: #f2f5f8; }
+.order-list tr.order-dealer .link { margin-inline-start: 8px; }
+.order-list tr.order-subtotal td { border-bottom: 2px solid var(--line); }
 .order-list { margin-top: 18px; }
 .print-only { display: none; }
 @media print { .print-only { display: block; } }
