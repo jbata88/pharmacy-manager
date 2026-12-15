@@ -60,6 +60,7 @@ const rules: Rule[] = [
   [/^\((\d+) items\)$/, m => `(${m[1]} صنف)`],
   [/^(\d+) items, (\d+) dealers$/, m => `${m[1]} صنف، ${m[2]} مورد`],
   [/^Order finished \((\d+) items\)\.$/, m => `انتهت الطلبية (${m[1]} صنف).`],
+  [/^Current Working Date is (\S+)$/, m => `تاريخ العمل الحالي ${m[1]}`],
   [/^Line (\d+): (.*)$/s, m => `السطر ${m[1]}: ${tr(m[2])}`],
   [/^Not enough stock of (.+?)( with expiry ([\d/]+))?: (\S+) (\S+) (in stock|left that is not expired), (\S+) needed$/s,
     m => `لا يوجد مخزون كافٍ من ${m[1]}${m[3] ? ` بتاريخ انتهاء ${m[3]}` : ''}: المتوفر ${m[4]} ${units(m[5])}، والمطلوب ${m[7]}`],

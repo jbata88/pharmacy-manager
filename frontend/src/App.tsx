@@ -123,7 +123,18 @@ export default function App() {
           <Route path="/password" element={<ChangePassword />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        <StatusBar user={user.full_name || user.username} />
       </main>
     </div>
   )
+}
+
+
+/** Falcon-style status bar at the bottom: working date, clock and user. */
+function StatusBar({ user }: { user: string }) {
+  const [now, setNow] = useState(new Date())
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t) }, [])
+  const p = (n: number) => String(n).padStart(2, '0')
+  const d = `${p(now.getDate())}/${p(now.getMonth() + 1)}/${now.getFullYear()}`
+  return <div className="statusbar no-print"><span>Pharmacy Manager</span><span>{`Current Working Date is ${d}`}</span><span className="num">{`${p(now.getHours())}:${p(now.getMinutes())}`}</span><span>{user}</span></div>
 }
