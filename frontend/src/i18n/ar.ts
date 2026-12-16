@@ -1,11 +1,12 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+  "Free units (e.g. 2) or a discount (e.g. 10%)": "وحدات مجانية (مثلاً 2) أو خصم (مثلاً 10%)",
 "Last Cost": "آخر كلفة",
 "Cost Price": "سعر الكلفة",
 "Finish order": "إنهاء الطلبية",
 "open": "فتح",
-"Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional: an empty Cost Price uses the last cost. Enter goes to the next item.": "الكميات بالعلب (أكبر وحدة لكل صنف). المخزون لا يشمل العبوات المنتهية. المخزون الأحمر = عند حد الطلب أو أقل؛ الانتهاء البرتقالي = خلال 90 يوماً. البونص وسعر الكلفة اختياريان: إذا تُرك سعر الكلفة فارغاً تُستخدم آخر كلفة. Enter ينقلك إلى الصنف التالي.",
+"Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional. Bonus is free units (type 2) or a discount (type 10%), and a % bonus lowers the line total. An empty Cost Price uses the last cost. Enter goes to the next item.": "الكميات بالعلب (أكبر وحدة لكل صنف). المخزون لا يشمل العبوات المنتهية. المخزون الأحمر = عند حد الطلب أو أقل؛ الانتهاء البرتقالي = خلال 90 يوماً. البونص وسعر الكلفة اختياريان. البونص إما وحدات مجانية (اكتب 2) أو خصم (اكتب 10%)، والبونص بالنسبة المئوية يخفض مجموع السطر. إذا تُرك سعر الكلفة فارغاً تُستخدم آخر كلفة. Enter ينقلك إلى الصنف التالي.",
 "No quantities typed yet. Choose a dealer and type an Order Qty next to the items you need.": "لم تُكتب كميات بعد. اختر مورداً واكتب كمية الطلب بجانب الأصناف التي تحتاجها.",
 "Finish this order? The order list will be emptied. Export or print it first if you need a copy.": "إنهاء هذه الطلبية؟ ستُفرغ قائمة الطلبية. صدّرها أو اطبعها أولاً إذا احتجت نسخة.",
 "Orders preparation": "تحضير الطلبيات",

@@ -346,18 +346,18 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     const n = await pg.locator('table tbody tr').count(); expect(n >= 1, 'rows ' + n); await shot(pg, 'en', 'suggested-order')
   })
 
-  await step('Stock', 'Orders preparation: quantities, bonus and cost for two dealers; list kept when switching dealer and leaving; Finish order empties it', async () => {
+  await step('Stock', 'Orders preparation: quantities, bonus (units or %) and cost for two dealers; list kept when switching dealer and leaving; Finish order empties it', async () => {
     await go(pg, '/order-prep'); await F(pg, 'Dealer No').fill('1'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900)
     const items = await pg.locator('table.order-items tbody tr').count(); expect(items >= 3, 'dealer items ' + items)
     const row = async name => { const nm = await pg.locator('table.order-items tbody tr td:nth-child(2)').allInnerTexts(); return pg.locator('table.order-items tbody tr').nth(nm.findIndex(n => n.includes(name))) }
-    await (await row('PANADOL')).locator('input.order-qty').fill('10')
+    const pn = await row('PANADOL'); await pn.locator('input.order-qty').fill('10'); await pn.locator('input.order-bonus').fill('10%'); await pn.locator('input.order-cost').fill('1.000')
     const v = await row('VOLTFAST'); await v.locator('input.order-qty').fill('4'); await v.locator('input.order-bonus').fill('1'); await v.locator('input.order-cost').fill('1.900')
     // second dealer
     await F(pg, 'Dealer No').fill('2'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900)
     const first = pg.locator('table.order-items tbody tr').first(); const name2 = (await first.locator('td:nth-child(2)').innerText()).split('\n')[0]
     await first.locator('input.order-qty').fill('3'); await pg.waitForTimeout(300)
     let list = await pg.locator('.order-list tbody tr').allInnerTexts()
-    expect(list.some(r => r.includes('PANADOL') && r.includes('10')) && list.some(r => r.includes('VOLTFAST') && r.includes('4') && r.includes('1.900') && r.includes('7.600')) && list.some(r => r.includes(name2)),
+    expect(list.some(r => r.includes('PANADOL') && r.includes('10%') && r.includes('9.000')) && list.some(r => r.includes('VOLTFAST') && r.includes('4') && r.includes('1.900') && r.includes('7.600')) && list.some(r => r.includes(name2)),
       'order list over two dealers: ' + list.join(' | '))
     expect((await pg.locator('.order-list tr.order-dealer').count()) === 2, 'not grouped by dealer')
     await shot(pg, 'en', 'order-prep')

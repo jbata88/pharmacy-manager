@@ -11,6 +11,12 @@ import { exportCsv } from './Inquiry'
 type Row = { product_id: number; code: string; name: string; generic_name: string; unit: string; factor: number; stock: number; expired: number
   nearest_expiry: string | null; reorder_level: number; sold_30_days: number; cost_fils: number | null; price_fils: number }
 /** One ordered item. Kept with its own copy of the item details, so it shows while another dealer is open. */
+// Bonus: free units ("2") or a % discount ("10%")
+const isPct = (b: string) => /%\s*$/.test(b.trim())
+const bonusPct = (b: string) => isPct(b) ? Math.min(100, Math.max(0, parseFloat(b) || 0)) : 0
+const bonusUnits = (b: string) => isPct(b) ? 0 : Math.max(0, +b || 0)
+const hasBonus = (b: string) => bonusPct(b) > 0 || bonusUnits(b) > 0
+const bonusText = (b: string) => isPct(b) ? (bonusPct(b) ? `${bonusPct(b)}%` : '') : (bonusUnits(b) || '')
 type Pick = { sid: number; dealer: string; pid: number; code: string; name: string; unit: string; defCost: number | null; qty: string; bonus: string; cost: string }
 
 const key = (sid: number, pid: number) => `${sid}:${pid}`
@@ -29,14 +35,14 @@ export default function OrderPrep() {
   const dealer = suppliers.find(s => s.id === sid)
   const pickOf = (r: Row) => picks[key(sid, r.product_id)]
   const setField = (r: Row, field: 'qty' | 'bonus' | 'cost', v: string) => {
-    v = field === 'cost' ? v.replace(/[^\d.]/g, '') : v.replace(/[^\d]/g, '')
+    v = field === 'cost' ? v.replace(/[^\d.]/g, '') : field === 'bonus' ? v.replace(/[٪]/g, '%').replace(/[^\d.%]/g, '').replace(/%(?=.)/g, '') : v.replace(/[^\d]/g, '')
     setDone('')
     setPicks(o => {
       const k = key(sid, r.product_id)
       const cur: Pick = o[k] ?? { sid, dealer: dealer?.name ?? String(sid), pid: r.product_id, code: r.code, name: r.name, unit: r.unit, defCost: r.cost_fils, qty: '', bonus: '', cost: '' }
       const next = { ...cur, [field]: v }
       const c = { ...o }
-      if (!+next.qty && !+next.bonus && !next.cost) delete c[k]; else c[k] = next
+      if (!+next.qty && !hasBonus(next.bonus) && !next.cost) delete c[k]; else c[k] = next
       return c
     })
   }
@@ -48,13 +54,13 @@ export default function OrderPrep() {
 
   // the order list: every dealer, items with a quantity or bonus
   const costOf = (p: Pick) => p.cost.trim() && Number.isFinite(toFils(p.cost)) ? toFils(p.cost) : p.defCost
-  const lines = Object.values(picks).filter(p => +p.qty > 0 || +p.bonus > 0)
+  const lines = Object.values(picks).filter(p => +p.qty > 0 || hasBonus(p.bonus))
   const groups = useMemo(() => {
     const g = new Map<number, Pick[]>()
     for (const p of lines) g.set(p.sid, [...(g.get(p.sid) ?? []), p])
     return [...g.entries()].map(([id, ps]) => ({ id, dealer: ps[0].dealer, lines: ps.sort((a, b) => a.name.localeCompare(b.name)) }))
   }, [picks])  // eslint-disable-line react-hooks/exhaustive-deps
-  const lineTotal = (p: Pick) => (costOf(p) ?? 0) * (+p.qty || 0)
+  const lineTotal = (p: Pick) => Math.round((costOf(p) ?? 0) * (+p.qty || 0) * (1 - bonusPct(p.bonus) / 100))
   const total = lines.reduce((s, p) => s + lineTotal(p), 0)
   const soon = (d: string | null) => !!d && (new Date(d).getTime() - Date.now()) / 864e5 < 90
   const n = (v: number) => +v.toFixed(2)
@@ -89,7 +95,7 @@ export default function OrderPrep() {
         <thead><tr><th>Item Code</th><th>Item Name</th><th>Unit</th><th className="w-qty">Stock</th><th className="w-exp">Nearest expiry</th><th className="w-qty">Expired</th>
           <th className="w-qty">Order Level</th><th className="w-qty">Sold (30 days)</th><th className="w-money">Last Cost</th>
           <th className="w-qty">Order Qty</th><th className="w-qty">Bonus</th><th className="w-money">Cost Price</th></tr></thead>
-        <tbody>{shown.map(r => { const p = pickOf(r); return <tr key={r.product_id} className={p && (+p.qty > 0 || +p.bonus > 0) ? 'picked' : ''}>
+        <tbody>{shown.map(r => { const p = pickOf(r); return <tr key={r.product_id} className={p && (+p.qty > 0 || hasBonus(p.bonus)) ? 'picked' : ''}>
           <td className="small">{r.code}</td><td>{r.name}{r.generic_name && <div className="muted small">{r.generic_name}</div>}</td><td>{r.unit}</td>
           <td className={`num-t ${r.stock <= r.reorder_level ? 'bad-text' : ''}`}>{n(r.stock)}</td>
           <td className={soon(r.nearest_expiry) ? 'warn-text' : ''}>{dmy(r.nearest_expiry) || '—'}</td>
@@ -97,14 +103,14 @@ export default function OrderPrep() {
           <td className="num-t">{r.cost_fils != null ? jod(r.cost_fils) : '—'}</td>
           <td><input className="g-in num order-qty" inputMode="numeric" autoComplete="off" value={p?.qty ?? ''} placeholder="0"
             onFocus={e => e.target.select()} onChange={e => setField(r, 'qty', e.target.value)} onKeyDown={e => move(e, 'order-qty')} /></td>
-          <td><input className="g-in num order-bonus" inputMode="numeric" autoComplete="off" value={p?.bonus ?? ''} placeholder="0"
+          <td><input className="g-in num order-bonus" autoComplete="off" value={p?.bonus ?? ''} placeholder="0 / %" title="Free units (e.g. 2) or a discount (e.g. 10%)"
             onFocus={e => e.target.select()} onChange={e => setField(r, 'bonus', e.target.value)} onKeyDown={e => move(e, 'order-bonus')} /></td>
           <td><input className="g-in num order-cost" inputMode="decimal" autoComplete="off" value={p?.cost ?? ''} placeholder={r.cost_fils != null ? jod(r.cost_fils) : '0.000'}
             onFocus={e => e.target.select()} onChange={e => setField(r, 'cost', e.target.value)} onKeyDown={e => move(e, 'order-cost')} /></td>
         </tr> })}
         {!shown.length && <tr><td colSpan={12} className="muted">{rows.length ? 'No item matches.' : 'This dealer has no items yet (set the dealer on the item card, or buy from them).'}</td></tr>}</tbody>
       </table></div>
-      <p className="muted small">Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional: an empty Cost Price uses the last cost. Enter goes to the next item.</p>
+      <p className="muted small">Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional. Bonus is free units (type 2) or a discount (type 10%), and a % bonus lowers the line total. An empty Cost Price uses the last cost. Enter goes to the next item.</p>
     </div>}
 
     <div className="order-list">
@@ -117,17 +123,17 @@ export default function OrderPrep() {
           <tr className="order-dealer"><td colSpan={8}><b>{g.dealer}</b> <span className="muted">{`(${g.lines.length} items)`}</span>
             {g.id !== sid && <button className="link no-print" onClick={() => setSid(g.id)}>open</button>}</td></tr>
           {g.lines.map((p, i) => <tr key={p.pid}><td>{i + 1}</td><td className="small">{p.code}</td><td>{p.name}</td><td>{p.unit}</td>
-            <td className="num-t"><b>{+p.qty || 0}</b></td><td className="num-t">{+p.bonus || ''}</td>
+            <td className="num-t"><b>{+p.qty || 0}</b></td><td className="num-t">{bonusText(p.bonus)}</td>
             <td className="num-t">{costOf(p) != null ? jod(costOf(p)!) : '—'}</td><td className="num-t">{jod(lineTotal(p))}</td></tr>)}
           <tr className="order-subtotal"><td colSpan={4} className="muted"><span>Total</span> <span>{g.dealer}</span></td><td className="num-t">{g.lines.reduce((s, p) => s + (+p.qty || 0), 0)}</td>
-            <td className="num-t">{g.lines.reduce((s, p) => s + (+p.bonus || 0), 0) || ''}</td><td /><td className="num-t">{jod(g.lines.reduce((s, p) => s + lineTotal(p), 0))}</td></tr>
+            <td className="num-t">{g.lines.reduce((s, p) => s + bonusUnits(p.bonus), 0) || ''}</td><td /><td className="num-t">{jod(g.lines.reduce((s, p) => s + lineTotal(p), 0))}</td></tr>
         </Fragment>)}</tbody>
         <tfoot><tr><th colSpan={4}>{`${lines.length} items, ${groups.length} dealers`}</th><th className="num">{lines.reduce((s, p) => s + (+p.qty || 0), 0)}</th>
-          <th className="num">{lines.reduce((s, p) => s + (+p.bonus || 0), 0) || ''}</th><th /><th className="num">{jod(total)}</th></tr></tfoot>
+          <th className="num">{lines.reduce((s, p) => s + bonusUnits(p.bonus), 0) || ''}</th><th /><th className="num">{jod(total)}</th></tr></tfoot>
       </table> : <p className="muted">No quantities typed yet. Choose a dealer and type an Order Qty next to the items you need.</p>}
       <div className="f-row no-print">
         <button disabled={!lines.length} onClick={() => exportCsv(`order-${localDate()}.csv`, ['Dealer', 'Item Code', 'Item Name', 'Unit', 'Order Qty', 'Bonus', 'Cost', 'Total'],
-          groups.flatMap(g => g.lines.map(p => [g.dealer, p.code, p.name, t(p.unit), +p.qty || 0, +p.bonus || 0, costOf(p) != null ? jod(costOf(p)!) : '', jod(lineTotal(p))])))}>Export to Excel</button>
+          groups.flatMap(g => g.lines.map(p => [g.dealer, p.code, p.name, t(p.unit), +p.qty || 0, bonusText(p.bonus), costOf(p) != null ? jod(costOf(p)!) : '', jod(lineTotal(p))])))}>Export to Excel</button>
         <button disabled={!lines.length} onClick={() => window.print()}>Print</button>
         <button className="primary" disabled={!lines.length} onClick={finish}>Finish order</button>
       </div>
