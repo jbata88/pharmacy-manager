@@ -1,6 +1,7 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Stock values (Initial Stock, Last Inventory, Sales Cost, vouchers) are at cost. Initial Stock and Last Inventory leave bonus goods out and value the rest at the purchase price before bonus.": "قيم المخزون (بضاعة أول المدة، آخر جرد، كلفة المبيعات، السندات) بسعر الكلفة. بضاعة أول المدة وآخر جرد لا تشمل البونص، والباقي بسعر الشراء قبل البونص.",
 "Daily Inquiry": "الاستعلام اليومي",
 "Cash purchases": "مشتريات نقدية",
 "Credit purchases": "مشتريات آجلة",

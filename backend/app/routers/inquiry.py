@@ -198,10 +198,28 @@ def transactions(kind: str = "all", date_from: date | None = None, date_to: date
 # ---------------- Sales Profit List ----------------
 
 def _stock_value_at(db: Session, when: datetime) -> int:
-    row = db.execute(text("""SELECT COALESCE(SUM(q.qty * b.cost_per_base_fils), 0) FROM batches b JOIN
+    """Stock value at cost, without bonus goods (Jamal, 16 Dec 2026): each batch counts its stock minus the
+    bonus it received, valued at the invoice price before bonus (last purchase line of the batch).
+    Batches that were not purchased (opening stock, IN vouchers without bonus) use their cost."""
+    row = db.execute(text("""
+        WITH pl_last AS (
+          SELECT pl.batch_id, 1.0 * pl.line_total_fils / (pl.qty * u.factor) AS price
+          FROM purchase_lines pl JOIN product_units u ON u.id = pl.unit_id
+          WHERE pl.id IN (SELECT MAX(pl2.id) FROM purchase_lines pl2 WHERE pl2.qty > 0 GROUP BY pl2.batch_id)),
+        bonus AS (
+          SELECT batch_id, SUM(b) AS bonus FROM (
+            SELECT pl.batch_id, pl.bonus_qty * u.factor AS b FROM purchase_lines pl
+              JOIN product_units u ON u.id = pl.unit_id JOIN purchase_invoices pi ON pi.id = pl.invoice_id
+              WHERE pl.bonus_qty > 0 AND pi.created_at <= :w
+            UNION ALL
+            SELECT l.batch_id, l.bonus_base_qty FROM stock_doc_lines l JOIN stock_docs d ON d.id = l.doc_id
+              WHERE d.kind = 'stock_in' AND l.bonus_base_qty > 0 AND d.created_at <= :w) GROUP BY batch_id)
+        SELECT COALESCE(SUM(MAX(q.qty - COALESCE(bonus.bonus, 0), 0) * COALESCE(pl_last.price, b.cost_per_base_fils)), 0)
+        FROM batches b JOIN
         (SELECT batch_id, SUM(qty) AS qty FROM stock_movements WHERE created_at <= :w GROUP BY batch_id) q ON q.batch_id = b.id
+        LEFT JOIN pl_last ON pl_last.batch_id = b.id LEFT JOIN bonus ON bonus.batch_id = b.id
         WHERE q.qty > 0"""), {"w": str(when)}).scalar()
-    return int(row or 0)
+    return int(round(row or 0))
 
 
 @router.get("/sales-profit")
@@ -240,7 +258,7 @@ def sales_profit(date_from: date | None = None, date_to: date | None = None,
         ("Last Inventory", last, ""), ("Sales Profit", profit, "blue"),
     ]
     return {"date_from": d1, "date_to": d2, "rows": [{"title": t, "amount_fils": a, "style": s} for t, a, s in rows],
-            "notes": ["Stock values (Initial Stock, Last Inventory, Sales Cost, vouchers) are at cost.",
+            "notes": ["Stock values (Initial Stock, Last Inventory, Sales Cost, vouchers) are at cost. Initial Stock and Last Inventory leave bonus goods out and value the rest at the purchase price before bonus.",
                       "Sales Profit = Net Sales − tax − Sales Cost. Expenses are not recorded in the app."]}
 
 

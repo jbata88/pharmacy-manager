@@ -188,3 +188,13 @@ def test_daily_inquiry_shows_own_purchases_cash_and_credit(client, admin, setup)
     st = client.get("/api/inquiry/tally/status", headers=admin).json()
     assert st["purchase_count"] == 2 and st["purchase_credit_fils"] == 2700 and st["purchase_cash_fils"] == 2000
     assert st["expected_cash_fils"] == 1000  # purchases are shown, not taken from the drawer
+
+
+def test_last_inventory_leaves_bonus_out(client, admin, setup):
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 10, cost=1000, bonus=2)
+    inv = lambda: {r["title"]: r["amount_fils"] for r in client.get("/api/inquiry/sales-profit", headers=admin).json()["rows"]}["Last Inventory"]
+    assert inv() == 10 * 1000  # 12 on the shelf, 2 of them bonus
+    assert sell(client, admin, setup, 6, unit="box").status_code == 200
+    assert inv() == 4 * 1000  # 6 left - 2 bonus
+    assert sell(client, admin, setup, 5, unit="box").status_code == 200
+    assert inv() == 0  # never below zero
