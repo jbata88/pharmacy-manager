@@ -1,5 +1,5 @@
-/* Falcon-style inquiry screens: Tally Amounts, Daily Transactions Report, Sales Profit List, Sales Cost,
-   Detail Daily Inquiry, Suggested Order Items and Item Inquiry. */
+/* Falcon-style inquiry screens: Daily Inquiry (shift hand-over), Daily Transactions Report, Sales Profit List, Sales Cost,
+   Suggested Order Items and Item Inquiry. */
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, dmy, fmtTime, jod, localDate, toFils, type Product, type Supplier } from '../api'
@@ -8,7 +8,8 @@ import { t } from '../i18n'
 
 type UserRef = { id: number; name: string; username: string }
 type TallyStatus = { user_id: number; user_name: string; date: string; since: string; sales_count: number; cash_sales_fils: number; card_fils: number
-  credit_fils: number; cash_refund_fils: number; expected_cash_fils: number; users: UserRef[] }
+  credit_fils: number; cash_refund_fils: number; expected_cash_fils: number; users: UserRef[]
+  purchase_count: number; purchase_cash_fils: number; purchase_credit_fils: number }
 type Tally = { id: number; user_name: string; to_user_name: string; created_at: string; counted_fils: number; expected_cash_fils: number; difference_fils: number; card_fils: number; credit_fils: number; notes: string }
 
 /** Save rows as a CSV file that Excel opens (UTF-8 with BOM). */
@@ -32,7 +33,7 @@ function useUsers() {
   return users
 }
 
-/* ---------------- Tally Amounts ---------------- */
+/* ---------------- Daily Inquiry (was Tally Amounts) ---------------- */
 export function TallyAmounts() {
   const navigate = useNavigate()
   const [st, setSt] = useState<TallyStatus | null>(null); const [hist, setHist] = useState<Tally[]>([])
@@ -57,7 +58,7 @@ export function TallyAmounts() {
   const target = st?.users.find(u => u.id === toUser)
   return <div className="falcon">
     <div className="f-card-wrap f-narrow">
-      <h3>Tally Amounts</h3>
+      <h3>Daily Inquiry</h3>
       <div className="f-summary"><span><b>User No</b> {st?.user_id}</span><span><b>User</b> {st?.user_name}</span><span><b>Date</b> {dmy(st?.date)}</span>
         {st && <span className="muted small">takings since {fmtTime(st.since)}</span>}</div>
       <div className="f-row">
@@ -81,6 +82,10 @@ export function TallyAmounts() {
           <tr><td><b>Expected cash</b></td><td className="num-t"><b>{jod(st.expected_cash_fils)}</b></td></tr>
           <tr><td>Credit card</td><td className="num-t">{jod(st.card_fils)}</td></tr>
           <tr><td>On account</td><td className="num-t">{jod(st.credit_fils)}</td></tr>
+          <tr className="sub-head"><td colSpan={2}><b>Purchase</b> <span className="muted small">{`${st.purchase_count} invoices`}</span></td></tr>
+          <tr><td>Cash purchases</td><td className="num-t">{jod(st.purchase_cash_fils)}</td></tr>
+          <tr><td>Credit purchases</td><td className="num-t">{jod(st.purchase_credit_fils)}</td></tr>
+          <tr><td><b>Total purchases</b></td><td className="num-t"><b>{jod(st.purchase_cash_fils + st.purchase_credit_fils)}</b></td></tr>
           {diff !== null && <tr><td><b>Difference (counted − expected)</b></td><td className={`num-t ${diff < 0 ? 'bad-text' : ''}`}><b>{jod(diff)}</b></td></tr>}
         </>}</tbody>
       </table>
@@ -207,26 +212,6 @@ export function SalesCost() {
       <tfoot><tr><th colSpan={4}>Total</th><th className="num">{jod(data.totals.net_fils)}</th><th className="num">{jod(data.totals.cost_fils)}</th><th className="num">{jod(data.totals.profit_fils)}</th></tr></tfoot>
     </table>}
     {data?.notes.map(n => <p key={n} className="muted small">{n}</p>)}
-  </div></div>
-}
-
-/* ---------------- Detail Daily Inquiry ---------------- */
-export function DailyInquiry() {
-  const users = useUsers()
-  const [userId, setUserId] = useState(0); const [from, setFrom] = useState(localDate()); const [to, setTo] = useState(localDate())
-  const [data, setData] = useState<{ user_name: string; rows: { title: string; amount: number; type: string }[] } | null>(null); const [err, setErr] = useState('')
-  const preview = async () => { setErr(''); try { setData(await api(`/inquiry/daily?date_from=${from}&date_to=${to}${userId ? `&user_id=${userId}` : ''}`)) } catch (x) { setErr((x as Error).message) } }
-  return <div className="falcon"><div className="f-card-wrap f-narrow">
-    <h3>Detail Daily Inquiry</h3>
-    <div className="f-row"><label className="f-field"><span>User / Sales Person No</span><select value={userId} onChange={e => setUserId(+e.target.value)}>
-      <option value={0}>All users</option>{users.map(u => <option key={u.id} value={u.id}>{u.id} · {u.name}</option>)}</select></label></div>
-    <div className="f-row"><Dates from={from} to={to} setFrom={setFrom} setTo={setTo} /></div>
-    <div className="f-row no-print"><button className="primary" onClick={preview}>Preview</button>
-      <button disabled={!data} onClick={() => data && exportCsv('daily-inquiry.csv', ['Title', 'Amount'], data.rows.map(r => [r.title, r.type === 'money' ? jod(r.amount) : r.amount]))}>Export</button>
-      <button disabled={!data} onClick={() => window.print()}>Print</button></div>
-    {err && <div className="error">{err}</div>}
-    {data && <table className="fgrid compact"><thead><tr><th>Title ({data.user_name})</th><th className="w-money">Amount</th></tr></thead>
-      <tbody>{data.rows.map(r => <tr key={r.title}><td>{r.title}</td><td className="num-t">{r.type === 'money' ? jod(r.amount) : r.amount}</td></tr>)}</tbody></table>}
   </div></div>
 }
 

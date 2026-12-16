@@ -366,7 +366,7 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     await pg.click('button:has-text("Finish order")'); await pg.waitForTimeout(400)
     expect(!(await pg.locator('.order-list tbody tr').count()), 'not cleared')
   })
-  await step('Daily & reports', 'Tally Amounts: hand the drawer to DOAA with her password', async () => {
+  await step('Daily & reports', 'Daily Inquiry (was Tally Amounts): hand the drawer to DOAA with her password', async () => {
     await api(pg, '/auth/login', { body: { username: 'doaa', password: 'temp123' } })
     await go(pg, '/tally'); await shot(pg, 'en', 'tally')
     await pg.locator('.f-field:has-text("Cash Amount") input').fill('10')
@@ -378,9 +378,13 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     await go(pg, '/daily-transactions'); await pg.click('button:has-text("Prepare")'); await pg.waitForTimeout(800)
     const n = await pg.locator('table tbody tr').count(); expect(n >= 8, 'rows ' + n); await shot(pg, 'en', 'daily-transactions')
   })
-  await step('Daily & reports', 'Detail Daily Inquiry', async () => {
-    await go(pg, '/daily-inquiry'); await pg.click('button:has-text("Preview")'); await pg.waitForTimeout(800)
-    expect((await pg.locator('table tbody tr').count()) > 5, 'no rows'); await shot(pg, 'en', 'daily-inquiry')
+  await step('Daily & reports', 'Daily Inquiry shows purchases (cash and credit); Detail Daily Inquiry is gone from the menu', async () => {
+    await go(pg, '/tally'); await pg.waitForTimeout(600)
+    const t = await pg.locator('table.fgrid').first().innerText()
+    expect(/Cash purchases/.test(t) && /Credit purchases/.test(t) && /Total purchases/.test(t), 'no purchase rows: ' + t)
+    expect(await pg.locator('h3:has-text("Daily Inquiry")').count() === 1, 'title')
+    const nav = await pg.locator('.sidebar').innerText(); expect(!/Detail Daily Inquiry|Tally Amounts/.test(nav), 'old menu names still there')
+    await shot(pg, 'en', 'tally')
   })
   await step('Daily & reports', 'Sales Profit List and Sales Cost', async () => {
     await go(pg, '/sales-profit'); await pg.click('button:has-text("Prepare Data")'); await pg.waitForTimeout(800); await shot(pg, 'en', 'sales-profit')

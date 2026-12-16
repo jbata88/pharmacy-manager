@@ -36,7 +36,7 @@ def _big_factor(p: Product) -> int:
     return max((u.factor for u in p.units), default=1)
 
 
-# ---------------- Tally Amounts ----------------
+# ---------------- Daily Inquiry (was Tally Amounts) ----------------
 
 def _user_cash(db: Session, user_id: int, start: datetime, end: datetime) -> dict:
     by = {"cash": 0, "card": 0, "credit": 0}
@@ -51,7 +51,13 @@ def _user_cash(db: Session, user_id: int, start: datetime, end: datetime) -> dic
         refunds[m] = amt or 0
     count = db.scalar(select(func.count(Sale.id)).where(Sale.user_id == user_id, Sale.status == "completed",
                                                         Sale.created_at > start, Sale.created_at <= end))
-    return {"sales_count": count, "cash_sales_fils": by["cash"], "card_fils": by["card"] - refunds["card"],
+    pur = {"cash": 0, "credit": 0}; pur_count = 0
+    for m, amt, n in db.execute(select(PurchaseInvoice.payment_method, func.sum(PurchaseInvoice.total_fils), func.count(PurchaseInvoice.id))
+                                .where(PurchaseInvoice.user_id == user_id, PurchaseInvoice.created_at > start,
+                                       PurchaseInvoice.created_at <= end).group_by(PurchaseInvoice.payment_method)):
+        pur["cash" if m == "cash" else "credit"] += amt or 0; pur_count += n
+    return {"purchase_count": pur_count, "purchase_cash_fils": pur["cash"], "purchase_credit_fils": pur["credit"],
+            "sales_count": count, "cash_sales_fils": by["cash"], "card_fils": by["card"] - refunds["card"],
             "credit_fils": by["credit"] - refunds["credit"], "cash_refund_fils": refunds["cash"],
             "expected_cash_fils": by["cash"] - refunds["cash"]}
 

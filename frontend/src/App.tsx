@@ -20,13 +20,13 @@ import Backup, { type BackupStatus } from './pages/Backup'
 import CloseYear from './pages/CloseYear'
 import Reports from './pages/Reports'
 import StockDocs from './pages/StockDocs'
-import { DailyInquiry, DailyTransactions, ItemInquiry, SalesCost, SalesProfit, SuggestedOrder, TallyAmounts } from './pages/Inquiry'
+import { DailyTransactions, ItemInquiry, SalesCost, SalesProfit, SuggestedOrder, TallyAmounts } from './pages/Inquiry'
 
 // Menu categories, like Falcon's menus: click a category to show the screens under it.
 const NAV: { title: string; admin?: boolean; items: [string, string][] }[] = [
   { title: 'Transactions', items: [['/sale', 'Sales'], ['/purchases', 'Purchase'], ['/return-sales', 'Return Sales'], ['/return-purchase', 'Return Purchase'], ['/voucher', 'IN/OUT Voucher'], ['/sales', 'Sales history']] },
   { title: 'Items & stock', items: [['/products', 'Items'], ['/item-inquiry', 'Item Inquiry'], ['/suggested-order', 'Suggested Order'], ['/order-prep', 'Orders preparation'], ['/stock', 'Stock & expiry'], ['/suppliers', 'Dealers (suppliers)']] },
-  { title: 'Daily & reports', items: [['/tally', 'Tally Amounts'], ['/close-day', 'Close day'], ['/daily-transactions', 'Daily Transactions'], ['/daily-inquiry', 'Detail Daily Inquiry'], ['/sales-profit', 'Sales Profit List'], ['/sales-cost', 'Sales Cost'], ['/reports', 'Other reports']] },
+  { title: 'Daily & reports', items: [['/tally', 'Daily Inquiry'], ['/close-day', 'Close day'], ['/daily-transactions', 'Daily Transactions'], ['/sales-profit', 'Sales Profit List'], ['/sales-cost', 'Sales Cost'], ['/reports', 'Other reports']] },
   { title: 'Admin', admin: true, items: [['/close-year', 'Close year'], ['/users', 'Users'], ['/backup', 'Backup']] },
 ]
 
@@ -104,7 +104,7 @@ export default function App() {
           <Route path="/return-purchase" element={<StockDocs key="pr" kind="purchase_return" />} />
           <Route path="/tally" element={<TallyAmounts />} />
           <Route path="/daily-transactions" element={<DailyTransactions />} />
-          <Route path="/daily-inquiry" element={<DailyInquiry />} />
+          <Route path="/daily-inquiry" element={<Navigate to="/tally" />} />
           <Route path="/sales-profit" element={<SalesProfit />} />
           <Route path="/sales-cost" element={<SalesCost />} />
           <Route path="/suggested-order" element={<SuggestedOrder />} />

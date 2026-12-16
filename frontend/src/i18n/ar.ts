@@ -1,6 +1,10 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Daily Inquiry": "الاستعلام اليومي",
+"Cash purchases": "مشتريات نقدية",
+"Credit purchases": "مشتريات آجلة",
+"Total purchases": "مجموع المشتريات",
   "Free units (e.g. 2) or a discount (e.g. 10%)": "وحدات مجانية (مثلاً 2) أو خصم (مثلاً 10%)",
 "Last Cost": "آخر كلفة",
 "Cost Price": "سعر الكلفة",

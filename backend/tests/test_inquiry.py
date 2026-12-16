@@ -175,3 +175,16 @@ def test_order_preparation_lists_the_suppliers_items(client, admin, setup):
     c = rows["Card Dealer Item"]
     assert c["stock"] == 0 and c["nearest_expiry"] is None and c["cost_fils"] == 1200
     assert [r["name"] for r in client.get(f"/api/inquiry/order-prep?supplier_id={other}", headers=admin).json()["rows"]] == ["Other Item"]
+
+
+def test_daily_inquiry_shows_own_purchases_cash_and_credit(client, admin, setup):
+    buy(client, admin, setup, "A", date.today() + timedelta(days=300), 3)  # credit, 2700
+    r = client.post("/api/purchases", headers=admin, json={
+        "supplier_id": setup["supplier"]["id"], "invoice_no": "C-1", "invoice_date": str(date.today()), "payment_method": "cash",
+        "lines": [{"product_id": setup["product"]["id"], "unit_id": setup["units"]["box"], "qty": 2, "unit_cost_fils": 1000,
+                   "batch_no": "B", "expiry_date": str(date.today() + timedelta(days=300))}]})
+    assert r.status_code == 200, r.text
+    sell(client, admin, setup, 2)  # 1000 cash
+    st = client.get("/api/inquiry/tally/status", headers=admin).json()
+    assert st["purchase_count"] == 2 and st["purchase_credit_fils"] == 2700 and st["purchase_cash_fils"] == 2000
+    assert st["expected_cash_fils"] == 1000  # purchases are shown, not taken from the drawer
