@@ -1,0 +1,16 @@
+Update 24: Orders preparation bonus as units or %
+(includes updates 7-23)
+=================================================
+
+Install this on top of falcon-screens-update-6.zip (or the 12 Dec full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into Desktop > Pharmacy (the folder that holds your pharmacy-manager folder).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- Orders preparation: the Bonus box takes free units (type 2) or a discount (type 10%).
+  A % bonus lowers the line total. The order list, the Excel export and the print show it as typed.
+- Also includes update 23 (Falcon colours).

@@ -1,0 +1,17 @@
+Update 23: Falcon colours
+(includes updates 7-22)
+=======================
+
+Install this on top of falcon-screens-update-6.zip (or the 12 Dec full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into Desktop > Pharmacy (the folder that holds your pharmacy-manager folder).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- The app now uses Falcon's colours: blue menu bar, grey Windows-style buttons and grid headers,
+  pale yellow entry row with a cyan active cell, navy field labels and red section titles.
+- A status bar at the bottom, like Falcon's: "Current Working Date is dd/mm/yyyy", the time and the user.
+- Works the same in English and Arabic. Nothing else changed; your data is not touched.

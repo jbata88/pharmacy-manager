@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth'
+import { LangSwitch } from '../components/LangSwitch'
 
 export default function Login() {
   const { login } = useAuth()
@@ -16,6 +17,7 @@ export default function Login() {
         <label>Password<input type="password" value={p} onChange={e => setP(e.target.value)} /></label>
         {err && <div className="error">{err}</div>}
         <button className="primary">Sign in</button>
+        <LangSwitch />
       </form>
     </div>
   )

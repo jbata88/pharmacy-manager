@@ -1,0 +1,22 @@
+Update 27: Last Cost, F4 / F6, Falcon dealer numbers and history
+(includes updates 7-26)
+================================================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- Purchase: a Last Cost column shows each item's last purchase cost (for Falcon items: Falcon's cost),
+  and Price is filled with it. Orders preparation shows the Last Cost for Falcon items too.
+- F4 deletes the line you are on (Sales, Purchase, Return Sales/Purchase, IN/OUT voucher).
+  In Orders preparation F4 clears the item you are on.
+- F6 opens Item Inquiry for the item of the line you are on.
+- Dealer No is now the same number as in Falcon (e.g. 30020). New dealers get the next number.
+  Typing the number with or without the leading zeros works. The Dealers list shows the number.
+- Falcon history: Daily Transactions also lists Falcon's old vouchers (marked "Falcon ...", read only)
+  for the dates you choose, and Item Inquiry shows the item's Falcon history (latest 300 lines).

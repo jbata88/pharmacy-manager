@@ -49,6 +49,7 @@ class UserUpdate(BaseModel):
 # ---- suppliers ----
 class SupplierIn(BaseModel):
     name: str = Field(min_length=1)
+    code: str = ""  # Dealer No; empty = keep / next number
     phone: str = ""
     notes: str = ""
     active: bool = True
@@ -83,8 +84,18 @@ class ProductIn(BaseModel):
     reorder_level: int = Field(default=0, ge=0)
     prescription_only: bool = False
     active: bool = True
+    supplier_id: int | None = None
+    cost_price_fils: int = Field(default=0, ge=0)
+    location: str = ""
+    expiry_warning_days: int = Field(default=0, ge=0)
+    classification: str = ""
+    dosage: str = ""
+    precautions: str = ""
+    interactions: str = ""
+    remarks: str = ""
     units: list[UnitIn] = Field(min_length=1)
     barcodes: list[str] = []
+    qr_codes: list[str] | None = None  # None: keep the item's QR codes as they are
 
 
 class ProductOut(ORM):
@@ -100,8 +111,19 @@ class ProductOut(ORM):
     reorder_level: int
     prescription_only: bool
     active: bool
+    supplier_id: int | None = None
+    cost_price_fils: int = 0
+    location: str = ""
+    expiry_warning_days: int = 0
+    classification: str = ""
+    dosage: str = ""
+    precautions: str = ""
+    interactions: str = ""
+    remarks: str = ""
     units: list[UnitOut]
     barcodes: list[str]
+    qr_codes: list[str] = []
+    last_cost_fils: int = 0  # per base unit: last purchase price, else batch cost, else card cost
     qty_on_hand: int = 0  # all stock, including expired batches
     sellable_qty: int = 0  # unexpired stock only
     nearest_expiry: date | None = None  # earliest expiry among unexpired stock
@@ -149,6 +171,7 @@ class PurchaseLineIn(BaseModel):
     batch_no: str = ""
     expiry_date: date | None = None
     new_sell_price_fils: int | None = Field(default=None, ge=0)  # updates the unit's shelf price
+    discount_fils: int = Field(default=0, ge=0)
 
 
 class PurchaseIn(BaseModel):
@@ -156,6 +179,8 @@ class PurchaseIn(BaseModel):
     invoice_no: str = ""
     invoice_date: date
     notes: str = ""
+    payment_method: str = Field(default="credit", pattern="^(cash|credit)$")
+    discount_fils: int = Field(default=0, ge=0)
     lines: list[PurchaseLineIn] = Field(min_length=1)
 
 
@@ -169,6 +194,7 @@ class PurchaseLineOut(ORM):
     qty: int
     bonus_qty: int
     unit_cost_fils: int
+    discount_fils: int = 0
     line_total_fils: int
 
 
@@ -180,6 +206,8 @@ class PurchaseOut(ORM):
     invoice_date: date
     total_fils: int
     notes: str
+    payment_method: str = "credit"
+    discount_fils: int = 0
     created_at: datetime
     lines: list[PurchaseLineOut] = []
     warnings: list[str] = []
@@ -198,6 +226,7 @@ class SaleIn(BaseModel):
     lines: list[SaleLineIn] = Field(min_length=1)
     payment_method: str = Field(default="cash", pattern="^(cash|card|credit)$")
     customer_name: str = ""
+    notes: str = ""
 
 
 class SaleLineOut(ORM):
@@ -223,5 +252,6 @@ class SaleOut(ORM):
     tax_fils: int
     payment_method: str
     status: str
+    notes: str = ""
     created_at: datetime
     lines: list[SaleLineOut] = []

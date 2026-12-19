@@ -60,3 +60,48 @@ def tax_included(amount_fils: int, rate_bp: int) -> int:
     if rate_bp <= 0:
         return 0
     return round(amount_fils * rate_bp / (10_000 + rate_bp))
+
+
+def last_costs(db: Session, product_ids: list[int]) -> dict[int, float]:
+    """Last cost per base unit: the latest purchase price (before bonus), else the cost of the most recently
+    received batch (e.g. Falcon opening stock), else the item card's cost price."""
+    from .models import Product, ProductUnit, PurchaseLine
+    out: dict[int, float] = {}
+    if not product_ids:
+        return out
+    for pid, cost in db.execute(select(Product.id, Product.cost_price_fils).where(Product.id.in_(product_ids))):
+        if cost:
+            out[pid] = cost
+    for pid, cost in db.execute(select(Batch.product_id, Batch.cost_per_base_fils).where(Batch.product_id.in_(product_ids))
+                                .order_by(Batch.received_at, Batch.id)):
+        if cost:
+            out[pid] = cost
+    for pid, cost, f in db.execute(select(PurchaseLine.product_id, PurchaseLine.unit_cost_fils, ProductUnit.factor)
+                                   .join(ProductUnit, ProductUnit.id == PurchaseLine.unit_id)
+                                   .where(PurchaseLine.product_id.in_(product_ids), PurchaseLine.qty > 0).order_by(PurchaseLine.id)):
+        if cost:
+            out[pid] = cost / (f or 1)
+    return out
+
+
+def next_supplier_code(db: Session) -> str:
+    """Next Dealer No: the highest numeric code + 1, five digits like Falcon's (00110, 30020)."""
+    from .models import Supplier
+    nums = [int(c) for c in db.scalars(select(Supplier.code)) if c and c.isdigit()]
+    return f"{(max(nums) if nums else 0) + 1:05d}"
+
+
+def backfill_supplier_codes(db: Session) -> None:
+    """Older databases: Falcon suppliers get their account code back from the notes; others get the next number."""
+    import re
+    from .models import Supplier
+    empty = db.scalars(select(Supplier).where((Supplier.code == "") | Supplier.code.is_(None)).order_by(Supplier.id)).all()
+    for s in empty:
+        m = re.search(r"Falcon account (\w+)", s.notes or "")
+        if m:
+            s.code = m.group(1)
+    db.flush()
+    for s in empty:
+        if not s.code:
+            s.code = next_supplier_code(db)
+            db.flush()

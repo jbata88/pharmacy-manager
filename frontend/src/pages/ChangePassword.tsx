@@ -23,7 +23,7 @@ export default function ChangePassword({ forced = false }: { forced?: boolean })
         <label>New password (6+ characters)<input type="password" value={n1} onChange={e => setN1(e.target.value)} /></label>
         <label>Repeat new password<input type="password" value={n2} onChange={e => setN2(e.target.value)} /></label>
         {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
-        <button className="primary">Save</button>
+        <button className="primary" data-f2>Save <kbd>F2</kbd></button>
         {forced && <button type="button" className="link" onClick={logout}>Sign out</button>}
       </form>
     </div>

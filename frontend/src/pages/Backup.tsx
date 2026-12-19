@@ -81,7 +81,7 @@ export default function Backup() {
         <div className="row">
           <label style={{ flex: 1 }}>Second backup folder (USB drive, OneDrive, Google Drive…)
             <input placeholder="for example E:\PharmacyBackups or C:\Users\you\OneDrive\PharmacyBackups" value={extra} onChange={e => setExtra(e.target.value)} /></label>
-          <button className="primary" disabled={busy} onClick={saveExtra}>Save</button>
+          <button className="primary" data-f2 disabled={busy} onClick={saveExtra}>Save <kbd>F2</kbd></button>
           <button disabled={busy} onClick={backupNow}>Back up now</button>
         </div>
         <table><thead><tr><th>Backup</th><th>Made</th><th className="num">Size</th></tr></thead>

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from .backup import Scheduler
 from .db import Base, SessionLocal, add_missing_columns, engine
 from .models import User
-from .routers import auth, backup, catalog, days, years, reports, products, purchases, sales, stock, suppliers
+from .routers import auth, backup, catalog, days, docs, inquiry, years, reports, products, purchases, sales, stock, suppliers
 from .security import admin_user, audit, current_user, hash_password, signed_in_user
 from fastapi import Depends
 
@@ -22,6 +22,19 @@ def init_db() -> None:
     Base.metadata.create_all(engine)
     add_missing_columns(engine)
     with SessionLocal() as db:
+        # codes saved before QR support: work out the GTIN so a QR scan finds them too
+        from .gs1 import gtin_of, parse
+        from .models import Barcode
+        for b in db.scalars(select(Barcode).where(Barcode.gtin.is_(None))).all():
+            g = gtin_of(b.code)
+            if g:
+                b.gtin = g
+                if parse(b.code) and len(b.code.strip()) > 16:
+                    b.kind = "qr"
+        db.commit()
+        from .stock import backfill_supplier_codes
+        backfill_supplier_codes(db)
+        db.commit()
         if not db.scalar(select(User).limit(1)):
             # First run: one admin account that must change its password at first sign-in.
             db.add(User(username="admin", full_name="Administrator", role="admin",
@@ -41,13 +54,18 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Pharmacy Manager", lifespan=lifespan)
-for r in (auth, suppliers, products, catalog, stock, purchases, sales, days, backup, years, reports):
+for r in (auth, suppliers, products, catalog, stock, purchases, sales, docs, inquiry, days, backup, years, reports):
     app.include_router(r.router)
+
+
+from .version import code_stamp  # noqa: E402
+
+BUILD = code_stamp()  # the program files this server was started from
 
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "app": "pharmacy-manager"}
+    return {"ok": True, "app": "pharmacy-manager", "build": BUILD, "pid": os.getpid()}
 
 
 @app.post("/api/shutdown")
