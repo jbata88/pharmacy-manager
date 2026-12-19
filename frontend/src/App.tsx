@@ -1,7 +1,7 @@
 import OrderPrep from './pages/OrderPrep'
 import { useEffect, useState } from 'react'
 import { api } from './api'
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth'
 import { LangSwitch } from './components/LangSwitch'
 import Login from './pages/Login'
@@ -48,6 +48,32 @@ export default function App() {
     try { await api('/shutdown', { method: 'POST' }) } catch { /* the server may stop before answering */ }
     setStopped(true)
   }
+  const navigate = useNavigate()
+  useEffect(() => {
+    // F4 deletes the line you are on (its button marked data-f4); F6 opens Item Inquiry for that line's item.
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'F4' && e.key !== 'F6') return
+      if (document.querySelector('.modal')) return
+      e.preventDefault()
+      const active = document.activeElement as HTMLElement | null
+      const row = active?.closest('tr')
+      if (e.key === 'F4') {
+        const btn = row?.querySelector<HTMLButtonElement>('button[data-f4]')
+        if (!btn || btn.disabled) return
+        const body = row!.parentElement; const idx = Array.from(body?.children ?? []).indexOf(row!)
+        btn.click()
+        window.setTimeout(() => {  // stay in the grid: the line now in that place, else the entry row
+          const next = body?.children[idx] as HTMLElement | undefined
+          const box = next?.querySelector<HTMLElement>('input:not([disabled]), select') ?? document.querySelector<HTMLElement>('tr.entry input.code')
+          box?.focus()
+        }, 0)
+      } else {
+        const pid = active?.closest<HTMLElement>('[data-pid]')?.dataset.pid
+        navigate(pid ? `/item-inquiry?pid=${pid}` : '/item-inquiry')
+      }
+    }
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
+  }, [navigate])
   useEffect(() => {
     // F2 saves on every screen: it presses the screen's Save button (marked data-f2), if it is enabled.
     const h = (e: KeyboardEvent) => {

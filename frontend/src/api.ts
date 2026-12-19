@@ -3,11 +3,11 @@ export type Unit = { id?: number; name: string; factor: number; sell_price_fils:
 export type Product = {
   id: number; name: string; generic_name: string; form: string; strength: string; manufacturer: string; category: string
   base_unit_name: string; tax_rate_bp: number; reorder_level: number; prescription_only: boolean; active: boolean
-  supplier_id: number | null; cost_price_fils: number; location: string; expiry_warning_days: number; classification: string
+  supplier_id: number | null; cost_price_fils: number; last_cost_fils?: number; location: string; expiry_warning_days: number; classification: string
   dosage: string; precautions: string; interactions: string; remarks: string
   units: Unit[]; barcodes: string[]; qr_codes?: string[]; qty_on_hand: number; sellable_qty: number; nearest_expiry: string | null
 }
-export type Supplier = { id: number; name: string; phone: string; notes: string; active: boolean; invoice_count?: number }
+export type Supplier = { id: number; code?: string; name: string; phone: string; notes: string; active: boolean; invoice_count?: number }
 export type Batch = { id: number; product_id: number; product_name: string; batch_no: string; expiry_date: string | null; qty_on_hand: number; cost_per_base_fils: number; days_to_expiry: number | null }
 export type SaleLine = { id: number; product_id: number; product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; base_qty: number; unit_price_fils: number; line_total_fils: number; tax_fils: number; matched?: boolean }
 export type Sale = { id: number; user_name: string; customer_name: string; total_fils: number; discount_fils: number; tax_fils: number; payment_method: string; status: string; notes?: string; created_at: string; lines: SaleLine[] }
@@ -106,4 +106,11 @@ export function parseGs1(code: string): { gtin?: string; expiry?: string; batch?
     }
   }
   return out
+}
+
+/** Dealer No as Falcon shows it (its account code); typed numbers match without the leading zeros. */
+export const dealerNo = (s?: Supplier | null) => s ? (s.code || String(s.id)) : ''
+export const findDealer = (list: Supplier[], typed: string) => {
+  const t = typed.trim(); if (!t) return undefined
+  return list.find(s => dealerNo(s) === t) ?? list.find(s => /^\d+$/.test(dealerNo(s)) && /^\d+$/.test(t) && +dealerNo(s) === +t)
 }

@@ -1,8 +1,8 @@
 /* Falcon-style inquiry screens: Daily Inquiry (shift hand-over), Daily Transactions Report, Sales Profit List, Sales Cost,
    Suggested Order Items and Item Inquiry. */
 import { Fragment, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { api, dmy, fmtTime, jod, localDate, toFils, type Product, type Supplier } from '../api'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { api, dealerNo, dmy, findDealer, fmtTime, jod, localDate, toFils, type Product, type Supplier } from '../api'
 import { ItemLookup } from './Products'
 import { t } from '../i18n'
 
@@ -222,7 +222,7 @@ export function SuggestedOrder() {
   const [from, setFrom] = useState(`${new Date().getFullYear()}-01-01`); const [to, setTo] = useState(localDate()); const [months, setMonths] = useState('1')
   const [only, setOnly] = useState(false); const [rows, setRows] = useState<SO[] | null>(null); const [err, setErr] = useState('')
   useEffect(() => { api<Supplier[]>('/suppliers').then(setSuppliers) }, [])
-  useEffect(() => { setNo(sid ? String(sid) : '') }, [sid])
+  useEffect(() => { setNo(dealerNo(suppliers.find(x => x.id === sid))) }, [sid, suppliers])
   const prepare = async () => {
     setErr('')
     try { setRows((await api<{ rows: SO[] }>(`/inquiry/suggested-order?date_from=${from}&date_to=${to}&months=${parseFloat(months) || 1}&only_needed=${only}${sid ? `&supplier_id=${sid}` : ''}`)).rows) } catch (x) { setErr((x as Error).message) }
@@ -232,7 +232,7 @@ export function SuggestedOrder() {
     <h3>Suggested Order Items</h3>
     <div className="f-row">
       <label className="f-field"><span>Dealer No</span><input className="f-short" value={no} onChange={e => setNo(e.target.value.replace(/\D/g, ''))}
-        onBlur={() => { const s = suppliers.find(x => x.id === +no); setSid(s ? s.id : 0) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} /></label>
+        onBlur={() => { const s = findDealer(suppliers, no); setSid(s ? s.id : 0) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} /></label>
       <label className="f-field wide"><span>Dealer Name</span><select value={sid} onChange={e => setSid(+e.target.value)}><option value={0}>All dealers</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
     </div>
     <div className="f-row"><Dates from={from} to={to} setFrom={setFrom} setTo={setTo} fromLabel="Sold Items From Date" />
@@ -254,12 +254,15 @@ export function SuggestedOrder() {
 
 /* ---------------- Item Inquiry (with price range search) ---------------- */
 type II = { product_id: number; item_name: string; item_code: string; unit: string; details: [string, string][]
+  falcon_count: number; falcon_history: { date: string; kind: string; no: string; qty: number; bonus: number; price_fils: number; total_fils: number; expiry_date: string | null; party: string }[]
   quantities: { expiry_date: string | null; qty: number; retail_fils: number; expired: boolean }[]
   alternatives: { product_id: number; item_name: string; on_hand: number; cost_fils: number; retail_fils: number; sales: number }[]
   info: { dosage: string; precautions: string; interactions: string; remarks: string } }
 export function ItemInquiry() {
-  const [id, setId] = useState(0); const [only, setOnly] = useState(false); const [data, setData] = useState<II | null>(null)
+  const [sp] = useSearchParams()  // F6 on a line opens this screen with ?pid=
+  const [id, setId] = useState(+(sp.get('pid') ?? 0) || 0); const [only, setOnly] = useState(false); const [data, setData] = useState<II | null>(null)
   const [pMin, setPMin] = useState(''); const [pMax, setPMax] = useState(''); const [found, setFound] = useState<Product[] | null>(null); const [err, setErr] = useState('')
+  useEffect(() => { const q = +(sp.get('pid') ?? 0); if (q) setId(q) }, [sp])
   useEffect(() => { if (id) api<II>(`/inquiry/item/${id}?only_with_qty=${only}`).then(setData) }, [id, only])
   const byPrice = async () => {
     setErr('')
@@ -308,5 +311,10 @@ export function ItemInquiry() {
       <div className="f-card-wrap"><b className="f-label">Item Preview</b>
         <table className="fgrid compact"><tbody>{(['dosage', 'precautions', 'interactions', 'remarks'] as const).map(k => <tr key={k}><td className="cap">{k}</td><td>{data.info[k] || '—'}</td></tr>)}</tbody></table></div>
     </div>}
+    {data && !found && data.falcon_count > 0 && <div className="f-card-wrap"><b className="f-label">Falcon history</b> <span className="muted small">{data.falcon_count > data.falcon_history.length ? `latest ${data.falcon_history.length} of ${data.falcon_count} lines` : `${data.falcon_count} lines`}</span>
+      <table className="fgrid compact"><thead><tr><th>Date</th><th>Transaction</th><th>V.No</th><th>Dealer</th><th className="w-qty">Qty</th><th className="w-qty">Bonus</th><th className="w-money">Price</th><th className="w-money">Total</th><th className="w-exp">Expiry</th></tr></thead>
+        <tbody>{data.falcon_history.map((h, i) => <tr key={i}><td>{dmy(h.date)}</td><td>{h.kind}</td><td>{h.no}</td><td>{h.party}</td><td className="num-t">{h.qty}</td>
+          <td className="num-t">{h.bonus || ''}</td><td className="num-t">{jod(h.price_fils)}</td><td className="num-t">{jod(h.total_fils)}</td><td>{dmy(h.expiry_date)}</td></tr>)}</tbody></table>
+      <p className="muted small">Lines copied from Falcon (old system), read only. Transactions made in this app are in Daily Transactions.</p></div>}
   </div>
 }

@@ -1,7 +1,7 @@
 /* Building blocks for the Falcon-style entry screens: the item entry row, Enter-to-next-field
    navigation, day/month/year expiry boxes, dealer fields and the totals footer. */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { api, jod, parseGs1, type Product, type Supplier } from '../api'
+import { api, dealerNo, findDealer, jod, parseGs1, type Product, type Supplier } from '../api'
 
 export type SearchMode = 'trade' | 'generic'
 
@@ -207,11 +207,12 @@ export function FillerRows({ have, cols, min = 8 }: { have: number; cols: number
 
 /** Dealer No + Dealer Name, kept in step. Typing a dealer number and Enter picks that dealer. */
 export function DealerFields({ suppliers, value, onChange, inline = true }: { suppliers: Supplier[]; value: number; onChange: (id: number) => void; inline?: boolean }) {
-  const [no, setNo] = useState(value ? String(value) : '')
-  useEffect(() => { setNo(value ? String(value) : '') }, [value])
+  const cur = () => dealerNo(suppliers.find(x => x.id === value))
+  const [no, setNo] = useState(cur())
+  useEffect(() => { setNo(cur()) }, [value, suppliers])  // eslint-disable-line react-hooks/exhaustive-deps
   const no_ = <label className="f-field"><span>Dealer No</span>
     <input className="f-short" value={no} onChange={e => setNo(e.target.value.replace(/[^\d]/g, ''))}
-      onBlur={() => { const s = suppliers.find(x => x.id === +no); if (s) onChange(s.id); else setNo(value ? String(value) : '') }}
+      onBlur={() => { const s = findDealer(suppliers, no); if (s) onChange(s.id); else setNo(cur()) }}
       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} /></label>
   const name = <label className="f-field wide"><span>Dealer Name</span>
     <select value={value} onChange={e => onChange(+e.target.value)}>

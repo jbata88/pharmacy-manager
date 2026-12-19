@@ -199,9 +199,11 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
         phone = " / ".join(x for x in (clean(d.get("Telephone")), clean(d.get("Fax"))) if x)[:50]
         s = existing_sup.get(name)
         if s is None:
-            s = Supplier(name=name[:150], phone=phone, notes=f"Falcon account {code}")
+            s = Supplier(name=name[:150], phone=phone, notes=f"Falcon account {code}", code=str(code)[:20])
             db.add(s)
             existing_sup[name] = s
+        if not s.code:
+            s.code = str(code)[:20]
         sup_by_code[code] = s
         rep.suppliers.append({"code": code, "name": name, "phone": phone})
     db.flush()

@@ -49,6 +49,7 @@ class UserUpdate(BaseModel):
 # ---- suppliers ----
 class SupplierIn(BaseModel):
     name: str = Field(min_length=1)
+    code: str = ""  # Dealer No; empty = keep / next number
     phone: str = ""
     notes: str = ""
     active: bool = True
@@ -122,6 +123,7 @@ class ProductOut(ORM):
     units: list[UnitOut]
     barcodes: list[str]
     qr_codes: list[str] = []
+    last_cost_fils: int = 0  # per base unit: last purchase price, else batch cost, else card cost
     qty_on_hand: int = 0  # all stock, including expired batches
     sellable_qty: int = 0  # unexpired stock only
     nearest_expiry: date | None = None  # earliest expiry among unexpired stock

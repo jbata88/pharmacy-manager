@@ -32,6 +32,9 @@ def init_db() -> None:
                 if parse(b.code) and len(b.code.strip()) > 16:
                     b.kind = "qr"
         db.commit()
+        from .stock import backfill_supplier_codes
+        backfill_supplier_codes(db)
+        db.commit()
         if not db.scalar(select(User).limit(1)):
             # First run: one admin account that must change its password at first sign-in.
             db.add(User(username="admin", full_name="Administrator", role="admin",

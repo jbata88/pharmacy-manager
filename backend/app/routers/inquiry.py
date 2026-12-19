@@ -13,6 +13,7 @@ from ..db import get_db
 from ..models import (Batch, CashTally, LegacyHistory, Product, ProductUnit, PurchaseInvoice, PurchaseLine, Sale, SaleLine,
                       StockDoc, StockDocLine, Supplier, User)
 from ..security import audit, current_user, verify_password
+from ..stock import last_costs
 
 router = APIRouter(prefix="/api/inquiry", tags=["inquiry"])
 
@@ -164,7 +165,7 @@ def transactions(kind: str = "all", date_from: date | None = None, date_to: date
                 continue
             gross = sum(l.qty * l.unit_cost_fils for l in p.lines)
             out.append({"kind": "purchase", "trans_name": KIND_LABEL["purchase"], "date": p.created_at, "no": p.id,
-                        "acc_code": str(p.supplier_id), "acc_name": p.supplier.name, "case": p.payment_method or "credit",
+                        "acc_code": p.supplier.code or str(p.supplier_id), "acc_name": p.supplier.name, "case": p.payment_method or "credit",
                         "total_fils": gross, "disc_fils": gross - p.total_fils, "tax_fils": 0, "net_fils": p.total_fils,
                         "user": _uname(db.get(User, p.user_id)), "notes": p.notes or "", "original_no": p.invoice_no,
                         "lines": [{"item_code": (l.product.barcodes[0].code if l.product.barcodes else ""),
@@ -182,7 +183,7 @@ def transactions(kind: str = "all", date_from: date | None = None, date_to: date
                 continue
             gross = d.total_fils + d.discount_fils
             out.append({"kind": d.kind, "trans_name": KIND_LABEL[d.kind], "date": d.created_at, "no": d.doc_no,
-                        "acc_code": str(d.supplier_id or ""), "acc_name": d.supplier.name if d.supplier else d.party,
+                        "acc_code": (d.supplier.code or str(d.supplier_id)) if d.supplier else "", "acc_name": d.supplier.name if d.supplier else d.party,
                         "case": d.payment_method, "total_fils": gross, "disc_fils": d.discount_fils, "tax_fils": d.tax_fils,
                         "net_fils": d.total_fils, "user": _uname(d.user), "notes": d.notes, "original_no": d.original_no,
                         "lines": [{"item_code": (l.product.barcodes[0].code if l.product.barcodes else ""),
@@ -191,6 +192,32 @@ def transactions(kind: str = "all", date_from: date | None = None, date_to: date
                                    "price_fils": l.unit_price_fils, "total_fils": round(l.unit_price_fils * l.base_qty / l.unit.factor),
                                    "disc_fils": round(l.unit_price_fils * l.base_qty / l.unit.factor) - l.line_total_fils,
                                    "net_fils": l.line_total_fils, "tax_pct": l.product.tax_rate_bp / 100} for l in d.lines]})
+    # Falcon history (read-only): invoice lines copied from the old system, one row per Falcon voucher
+    legacy_kinds = [k for k in ("sale", "purchase", "sale_return", "purchase_return", "stock_in", "stock_out") if kind in ("all", k)]
+    if legacy_kinds and use_dates and user_id is None:
+        stmt = (select(LegacyHistory).where(LegacyHistory.kind.in_(legacy_kinds), LegacyHistory.doc_date >= start.date(),
+                                            LegacyHistory.doc_date <= end.date())
+                .order_by(LegacyHistory.doc_date, LegacyHistory.kind, LegacyHistory.doc_no, LegacyHistory.id))
+        groups: dict[tuple, dict] = {}
+        sup_codes = dict(db.execute(select(Supplier.id, Supplier.code)).all())
+        sup_names = dict(db.execute(select(Supplier.id, Supplier.name)).all())
+        for h in db.scalars(stmt):
+            no = int(h.doc_no) if (h.doc_no or "").isdigit() else 0
+            if (no_from is not None and no < no_from) or (no_to is not None and no > no_to):
+                continue
+            g = groups.get((h.kind, h.doc_no, h.doc_date))
+            if g is None:
+                g = groups[(h.kind, h.doc_no, h.doc_date)] = {
+                    "kind": h.kind, "trans_name": "Falcon " + KIND_LABEL[h.kind], "date": h.doc_time or datetime.combine(h.doc_date, time.min),
+                    "no": h.doc_no, "acc_code": (sup_codes.get(h.supplier_id) or "") if h.supplier_id else "",
+                    "acc_name": sup_names.get(h.supplier_id, "") if h.supplier_id else "", "case": h.payment or "",
+                    "total_fils": 0, "disc_fils": 0, "tax_fils": 0, "net_fils": 0, "user": h.user_code, "notes": "Falcon (old system), read only",
+                    "falcon": True, "lines": []}
+            g["total_fils"] += h.line_total_fils; g["net_fils"] += h.line_total_fils; g["tax_fils"] += h.tax_fils
+            g["lines"].append({"item_code": h.item_code, "item_name": h.item_name, "exp_date": h.expiry_date, "qty": h.qty, "unit": "box",
+                               "bonus": h.bonus_qty, "price_fils": h.unit_price_fils, "total_fils": h.line_total_fils, "disc_fils": 0,
+                               "net_fils": h.line_total_fils, "tax_pct": 0})
+        out.extend(groups.values())
     out.sort(key=lambda r: r["date"])
     return out
 
@@ -477,6 +504,12 @@ def item_inquiry(product_id: int, only_with_qty: bool = False, _: User = Depends
                         "expired": bool(b.expiry_date and b.expiry_date < today)} for b in batches],
         "alternatives": alts,
         "info": {"dosage": p.dosage, "precautions": p.precautions, "interactions": p.interactions, "remarks": p.remarks},
+        "falcon_count": db.scalar(select(func.count(LegacyHistory.id)).where(LegacyHistory.product_id == p.id)) or 0,
+        "falcon_history": [{"date": h.doc_date, "kind": "Falcon " + KIND_LABEL.get(h.kind, h.kind), "no": h.doc_no, "qty": h.qty,
+                            "bonus": h.bonus_qty, "price_fils": h.unit_price_fils, "total_fils": h.line_total_fils,
+                            "expiry_date": h.expiry_date, "party": (db.get(Supplier, h.supplier_id).name if h.supplier_id and db.get(Supplier, h.supplier_id) else "")}
+                           for h in db.scalars(select(LegacyHistory).where(LegacyHistory.product_id == p.id)
+                                               .order_by(LegacyHistory.doc_date.desc(), LegacyHistory.id.desc()).limit(300))],
     }
 
 
@@ -517,11 +550,12 @@ def order_prep(supplier_id: int, _: User = Depends(current_user), db: Session = 
                                     .where(PurchaseLine.product_id.in_(ids), PurchaseInvoice.supplier_id == supplier_id)
                                     .order_by(PurchaseLine.id)):
         last_cost[pid] = cost / (uf or 1)  # per base unit; the latest purchase from this supplier wins
+    any_cost = last_costs(db, ids)  # no purchase from this supplier: last cost from anyone / Falcon stock / card
     rows = []
     for p in products:
         f = _big_factor(p)
         big = max(p.units, key=lambda u: u.factor) if p.units else None
-        per_base = last_cost.get(p.id) or p.cost_price_fils or 0
+        per_base = last_cost.get(p.id) or any_cost.get(p.id) or 0
         cost_box = round(per_base * f) if per_base else None
         rows.append({"product_id": p.id, "code": next((b.code for b in p.barcodes if b.kind != "qr"), ""), "name": p.name,
                      "generic_name": p.generic_name, "unit": big.name if big else p.base_unit_name, "factor": f,

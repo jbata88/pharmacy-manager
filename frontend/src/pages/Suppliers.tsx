@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type Supplier } from '../api'
+import { api, dealerNo, type Supplier } from '../api'
 import { useAuth } from '../auth'
 
-type Form = { id?: number; name: string; phone: string; notes: string; active: boolean }
-const blank: Form = { name: '', phone: '', notes: '', active: true }
+type Form = { id?: number; code: string; name: string; phone: string; notes: string; active: boolean }
+const blank: Form = { code: '', name: '', phone: '', notes: '', active: true }
 
 export default function Suppliers() {
   const { user } = useAuth(); const admin = user?.role === 'admin'
@@ -17,11 +17,11 @@ export default function Suppliers() {
   }
   const save = (e: FormEvent) => {
     e.preventDefault()
-    const body = { name: f.name, phone: f.phone, notes: f.notes, active: f.active }
+    const body = { code: f.code, name: f.name, phone: f.phone, notes: f.notes, active: f.active }
     run(() => f.id ? api(`/suppliers/${f.id}`, { method: 'PUT', body }) : api('/suppliers', { body }),
       f.id ? `Saved ${f.name.trim()}` : `Added ${f.name.trim()}`).then(() => setF(blank))
   }
-  const toggle = (s: Supplier) => run(() => api(`/suppliers/${s.id}`, { method: 'PUT', body: { name: s.name, phone: s.phone, notes: s.notes, active: !s.active } }),
+  const toggle = (s: Supplier) => run(() => api(`/suppliers/${s.id}`, { method: 'PUT', body: { code: s.code ?? '', name: s.name, phone: s.phone, notes: s.notes, active: !s.active } }),
     s.active ? `${s.name} deactivated: it no longer appears when entering purchases` : `${s.name} is active again`)
   const remove = (s: Supplier) => {
     if (!window.confirm(`Delete supplier "${s.name}"?`)) return
@@ -35,6 +35,7 @@ export default function Suppliers() {
       <form className="card" onSubmit={save}>
         <h3>{f.id ? `Edit ${list.find(s => s.id === f.id)?.name ?? ''}` : 'Add supplier'}</h3>
         <div className="row">
+          <label>Dealer No<input className="f-short" value={f.code} placeholder="next number" onChange={e => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} /></label>
           <label>Name<input required value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
           <label>Phone<input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></label>
           <label style={{ flex: 1 }}>Notes (address, sales rep, payment terms…)<input value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
@@ -44,11 +45,11 @@ export default function Suppliers() {
       </form>
       {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
       <div className="row"><label className="check"><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} /> Show deactivated suppliers</label></div>
-      <table><thead><tr><th>Name</th><th>Phone</th><th>Notes</th><th className="num">Invoices</th><th>Status</th><th /></tr></thead>
+      <table><thead><tr><th>Dealer No</th><th>Name</th><th>Phone</th><th>Notes</th><th className="num">Invoices</th><th>Status</th><th /></tr></thead>
         <tbody>{shown.map(s => <tr key={s.id} className={s.active ? '' : 'muted'}>
-          <td>{s.name}</td><td>{s.phone}</td><td>{s.notes}</td><td className="num">{s.invoice_count ?? 0}</td><td>{s.active ? 'active' : 'deactivated'}</td>
+          <td>{dealerNo(s)}</td><td>{s.name}</td><td>{s.phone}</td><td>{s.notes}</td><td className="num">{s.invoice_count ?? 0}</td><td>{s.active ? 'active' : 'deactivated'}</td>
           <td>{admin && <>
-            <button className="link" onClick={() => { setErr(''); setMsg(''); setF({ id: s.id, name: s.name, phone: s.phone, notes: s.notes, active: s.active }); window.scrollTo(0, 0) }}>edit</button>{' '}
+            <button className="link" onClick={() => { setErr(''); setMsg(''); setF({ id: s.id, code: s.code ?? '', name: s.name, phone: s.phone, notes: s.notes, active: s.active }); window.scrollTo(0, 0) }}>edit</button>{' '}
             {s.invoice_count
               ? <button className="link" title="Suppliers with invoices are kept for your records" onClick={() => toggle(s)}>{s.active ? 'deactivate' : 'activate'}</button>
               : <button className="link bad-text" onClick={() => remove(s)}>delete</button>}

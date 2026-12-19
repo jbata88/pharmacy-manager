@@ -198,3 +198,32 @@ def test_last_inventory_leaves_bonus_out(client, admin, setup):
     assert inv() == 4 * 1000  # 6 left - 2 bonus
     assert sell(client, admin, setup, 5, unit="box").status_code == 200
     assert inv() == 0  # never below zero
+
+
+def test_dealer_numbers(client, admin, db_session=None):
+    a = client.post("/api/suppliers", headers=admin, json={"name": "Falcon dealer", "code": "30020"}).json()
+    b = client.post("/api/suppliers", headers=admin, json={"name": "New dealer"}).json()
+    assert a["code"] == "30020" and b["code"] == "30021"
+    assert client.post("/api/suppliers", headers=admin, json={"name": "Clash", "code": "030020"}).status_code == 409
+    r = client.put(f"/api/suppliers/{b['id']}", headers=admin, json={"name": "New dealer", "phone": "1"}).json()
+    assert r["code"] == "30021"  # empty code keeps the number
+
+
+def test_falcon_history_in_transactions_and_item_inquiry(client, admin, setup):
+    from app.db import SessionLocal
+    from app.models import LegacyHistory
+    d = date.today() - timedelta(days=3)
+    with SessionLocal() as db:
+        for i in range(2):
+            db.add(LegacyHistory(kind="purchase", doc_no="555", doc_date=d, product_id=setup["product"]["id"], item_code="X",
+                                 item_name="ITEM", qty=2, unit_price_fils=1000, line_total_fils=2000, supplier_id=setup["supplier"]["id"]))
+        db.add(LegacyHistory(kind="sale", doc_no="77", doc_date=d, product_id=setup["product"]["id"], qty=1, unit_price_fils=1500, line_total_fils=1500))
+        db.commit()
+    rows = client.get(f"/api/inquiry/transactions?date_from={d}&date_to={date.today()}", headers=admin).json()
+    f = [r for r in rows if r.get("falcon")]
+    assert len(f) == 2
+    pur = next(r for r in f if r["kind"] == "purchase")
+    assert pur["trans_name"] == "Falcon Purchase Voucher" and pur["net_fils"] == 4000 and len(pur["lines"]) == 2
+    assert client.get(f"/api/inquiry/transactions?kind=sale&date_from={d}&date_to={date.today()}", headers=admin).json()[0]["no"] == "77"
+    ii = client.get(f"/api/inquiry/item/{setup['product']['id']}", headers=admin).json()
+    assert ii["falcon_count"] == 3 and len(ii["falcon_history"]) == 3

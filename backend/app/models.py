@@ -49,6 +49,7 @@ class UserSession(Base):
 class Supplier(Base):
     __tablename__ = "suppliers"
     id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(20), default="", server_default="")  # Dealer No (Falcon account code)
     name: Mapped[str] = mapped_column(String(150), unique=True)
     phone: Mapped[str] = mapped_column(String(50), default="")
     notes: Mapped[str] = mapped_column(Text, default="")

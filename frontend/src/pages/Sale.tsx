@@ -118,7 +118,7 @@ export default function SalePage() {
         <thead><tr><th className="w-code">Item Code</th><th>Item Name</th><th className="w-unit">Unit</th><th className="w-qty">Qty</th>
           <th className="w-exp">Expiry</th><th className="w-money">Price</th><th className="w-money">Disc</th><th className="w-money">Total</th><th className="w-x" /></tr></thead>
         <tbody>
-          {lines.map((l, i) => <tr key={i} className="line">
+          {lines.map((l, i) => <tr key={i} className="line" data-pid={l.product.id}>
             <td className="muted small">{l.product.barcodes[0] ?? ''}</td>
             <td>{l.product.name}{l.product.prescription_only && <span className="tag">Rx</span>}</td>
             <td><select className="g-in" value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value, price: '' })}>
@@ -129,7 +129,7 @@ export default function SalePage() {
               : <span className="num-t">{jod(unitOf(l).sell_price_fils)}</span>}</td>
             <td><GridMoney nav={false} value={l.discount} placeholder="0.000" onChange={v => upd(i, { discount: v })} /></td>
             <td className="num-t">{jod(lineTotal(l))}</td>
-            <td><button className="link x" title="Delete line" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>✕</button></td>
+            <td><button className="link x" data-f4 title="Delete line (F4)" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>✕</button></td>
           </tr>)}
           <EntryRow mode={mode} onPick={add} cols={COLS - 2} codeRef={codeRef} disabled={dayClosed}
             onNotFound={t => setErr(`No item has the code ${t}. Try typing the name.`)} />

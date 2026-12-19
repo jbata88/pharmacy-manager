@@ -1,6 +1,10 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Falcon history": "سجل فالكون",
+"Lines copied from Falcon (old system), read only. Transactions made in this app are in Daily Transactions.": "أسطر منقولة من فالكون (النظام القديم)، للقراءة فقط. حركات هذا البرنامج في تقرير الحركات اليومية.",
+"Falcon (old system), read only": "فالكون (النظام القديم)، للقراءة فقط",
+"next number": "الرقم التالي",
 "Stock values (Initial Stock, Last Inventory, Sales Cost, vouchers) are at cost. Initial Stock and Last Inventory leave bonus goods out and value the rest at the purchase price before bonus.": "قيم المخزون (بضاعة أول المدة، آخر جرد، كلفة المبيعات، السندات) بسعر الكلفة. بضاعة أول المدة وآخر جرد لا تشمل البونص، والباقي بسعر الشراء قبل البونص.",
 "Daily Inquiry": "الاستعلام اليومي",
 "Cash purchases": "مشتريات نقدية",
@@ -11,7 +15,7 @@ const ar: Record<string, string> = {
 "Cost Price": "سعر الكلفة",
 "Finish order": "إنهاء الطلبية",
 "open": "فتح",
-"Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional. Bonus is free units (type 2) or a discount (type 10%), and a % bonus lowers the line total. An empty Cost Price uses the last cost. Enter goes to the next item.": "الكميات بالعلب (أكبر وحدة لكل صنف). المخزون لا يشمل العبوات المنتهية. المخزون الأحمر = عند حد الطلب أو أقل؛ الانتهاء البرتقالي = خلال 90 يوماً. البونص وسعر الكلفة اختياريان. البونص إما وحدات مجانية (اكتب 2) أو خصم (اكتب 10%)، والبونص بالنسبة المئوية يخفض مجموع السطر. إذا تُرك سعر الكلفة فارغاً تُستخدم آخر كلفة. Enter ينقلك إلى الصنف التالي.",
+"Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional. Bonus is free units (type 2) or a discount (type 10%), and a % bonus lowers the line total. An empty Cost Price uses the last cost. Enter goes to the next item. F4 clears the item you are on; F6 opens its Item Inquiry.": "الكميات بالعلب (أكبر وحدة لكل صنف). المخزون لا يشمل العبوات المنتهية. المخزون الأحمر = عند حد الطلب أو أقل؛ الانتهاء البرتقالي = خلال 90 يوماً. البونص وسعر الكلفة اختياريان. البونص إما وحدات مجانية (اكتب 2) أو خصم (اكتب 10%)، والبونص بالنسبة المئوية يخفض مجموع السطر. إذا تُرك سعر الكلفة فارغاً تُستخدم آخر كلفة. Enter ينقلك إلى الصنف التالي. F4 يمسح الصنف الذي أنت عليه، وF6 يفتح استعلام الصنف.",
 "No quantities typed yet. Choose a dealer and type an Order Qty next to the items you need.": "لم تُكتب كميات بعد. اختر مورداً واكتب كمية الطلب بجانب الأصناف التي تحتاجها.",
 "Finish this order? The order list will be emptied. Export or print it first if you need a copy.": "إنهاء هذه الطلبية؟ ستُفرغ قائمة الطلبية. صدّرها أو اطبعها أولاً إذا احتجت نسخة.",
 "Orders preparation": "تحضير الطلبيات",
@@ -554,7 +558,7 @@ const ar: Record<string, string> = {
 "Previous cost": "الكلفة السابقة",
 "Previous cost is the last price paid to the same supplier for the same item and pack size.": "الكلفة السابقة هي آخر سعر دُفع لنفس المورد لنفس الصنف وحجم العبوة.",
 "Price": "السعر",
-"Price = cost per unit from the dealer's invoice. Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.": "السعر = كلفة الوحدة من فاتورة المورد. سعر البيع = سعر الرف الجديد (اتركه فارغاً للإبقاء عليه). الانتهاء: يوم/شهر/سنة، أو اكتب 052028 لأيار 2028. رقم التشغيلة اختياري.",
+"Last Cost = the item's last purchase cost (also filled into Price). Price = cost per unit from the dealer's invoice. Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.": "آخر كلفة = آخر سعر شراء للصنف (ويُعبّأ في السعر). السعر = كلفة الوحدة من فاتورة المورد. سعر البيع = سعر الرف الجديد (اتركه فارغاً للإبقاء عليه). الانتهاء: يوم/شهر/سنة، أو اكتب 052028 لأيار 2028. رقم التشغيلة اختياري.",
 "Price from": "السعر من",
 "Price range (JOD)": "نطاق السعر (دينار)",
 "Prices (JOD)": "الأسعار (دينار)",

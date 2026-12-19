@@ -154,7 +154,7 @@ export default function StockDocs({ kind: fixedKind }: { kind: 'sale_return' | '
           {cfg.bonus && <th className="w-qty">Bonus</th>}<th className="w-exp">{fixedKind === 'voucher' ? 'Exp. Date' : 'Expiry'}</th>
           <th className="w-money">Price</th><th className="w-money">{fixedKind === 'voucher' ? 'Net Tot.' : 'Total'}</th><th className="w-x" /></tr></thead>
         <tbody>
-          {lines.map((l, i) => <tr key={i} className="line">
+          {lines.map((l, i) => <tr key={i} className="line" data-pid={l.product.id}>
             <td className="muted small">{l.sale ? `#${l.sale.sale_id}` : l.product.barcodes[0] ?? ''}</td>
             <td>{l.product.name}<div className="muted small">{l.sale
               ? `sold ${dmyhm(l.sale.sold_at)} · ${l.sale.sold_qty} ${l.sale.unit_name}${l.sale.returned_qty ? ` · ${l.sale.returned_qty} returned before` : ''}`
@@ -170,7 +170,7 @@ export default function StockDocs({ kind: fixedKind }: { kind: 'sale_return' | '
               : <ExpiryInput value={l.expiry} onChange={v => upd(i, { expiry: v })} />}</td>
             <td>{l.sale ? <span className="g-fixed num-t">{l.price}</span> : <GridMoney value={l.price} placeholder="0.000" onChange={v => upd(i, { price: v })} />}</td>
             <td className="num-t">{jod(lineTotal(l))}</td>
-            <td><button className="link x" title="Delete line" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>✕</button></td>
+            <td><button className="link x" data-f4 title="Delete line (F4)" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>✕</button></td>
           </tr>)}
           {kind === 'sale_return'
             ? <SoldEntryRow q={soldQ} setQ={setSoldQ} onPick={addSold} cols={COLS} codeRef={codeRef} />

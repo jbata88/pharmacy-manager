@@ -6,7 +6,7 @@ import { DealerFields, DocFooter, DocHead, EntryRow, ExpiryInput, FillerRows, Gr
 import { useDraft } from '../components/draft'
 
 type Line = { product: Product; unitId: number; qty: number; bonus: number; cost: string; batch: string; expiry: string; price: string; disc: string }
-const COLS = 12
+const COLS = 13
 
 export default function Purchases() {
   const { user } = useAuth(); const admin = user?.role === 'admin'
@@ -31,7 +31,8 @@ export default function Purchases() {
   const add = (p: Product, code?: string) => {
     setErr(''); setSaved(null)
     const unit = p.units[p.units.length - 1]
-    const cost = p.cost_price_fils ? jod(p.cost_price_fils * unit.factor) : ''
+    const lc = p.last_cost_fils || p.cost_price_fils
+    const cost = lc ? jod(Math.round(lc * unit.factor)) : ''
     const qr = code ? parseGs1(code) : {}  // a pack's QR code carries its expiry and batch
     setLines(ls => [...ls, { product: p, unitId: unit.id!, qty: 1, bonus: 0, cost, batch: qr.batch ?? '', expiry: qr.expiry ?? '', price: '', disc: '' }])
     focusLastLine(table)
@@ -82,11 +83,11 @@ export default function Purchases() {
       {creating !== null && <QuickProduct initialName={creating} onCreated={p => { const c = creating ?? undefined; setCreating(null); add(p, c) }} onCancel={() => { setCreating(null); codeRef.current?.focus() }} />}
       <table className="fgrid" ref={table} onKeyDown={e => gridEnter(e, codeRef)}>
         <thead><tr><th className="w-code">Item Code</th><th>Item Name</th><th className="w-unit">Unit</th><th className="w-qty">Qty</th><th className="w-qty">Bonus</th>
-          <th className="w-exp">Expiry</th><th className="w-batch">Batch</th><th className="w-money">Price</th><th className="w-money">Disc</th><th className="w-money">Retail</th><th className="w-money">Total</th><th className="w-x" /></tr></thead>
+          <th className="w-exp">Expiry</th><th className="w-batch">Batch</th><th className="w-money">Last Cost</th><th className="w-money">Price</th><th className="w-money">Disc</th><th className="w-money">Retail</th><th className="w-money">Total</th><th className="w-x" /></tr></thead>
         <tbody>
           {lines.map((l, i) => {
             const unit = l.product.units.find(u => u.id === l.unitId)!
-            return <tr key={i} className="line">
+            return <tr key={i} className="line" data-pid={l.product.id}>
               <td className="muted small">{l.product.barcodes[0] ?? ''}</td>
               <td>{l.product.name}<div className="muted small">in stock {l.product.qty_on_hand} {l.product.base_unit_name}</div></td>
               <td><select className="g-in" value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value })}>{l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
@@ -94,18 +95,19 @@ export default function Purchases() {
               <td><GridQty min={0} value={l.bonus} onChange={n => upd(i, { bonus: n })} /></td>
               <td><ExpiryInput value={l.expiry} onChange={v => upd(i, { expiry: v })} /></td>
               <td><input className="g-in" value={l.batch} placeholder="optional" onChange={e => upd(i, { batch: e.target.value })} /></td>
+              <td className="num-t muted">{(l.product.last_cost_fils || l.product.cost_price_fils) ? jod(Math.round((l.product.last_cost_fils || l.product.cost_price_fils) * unit.factor)) : '—'}</td>
               <td><GridMoney value={l.cost} placeholder="0.000" onChange={v => upd(i, { cost: v })} /></td>
               <td><GridMoney value={l.disc} placeholder="0.000" onChange={v => upd(i, { disc: v })} /></td>
               <td><GridMoney value={l.price} placeholder={jod(unit.sell_price_fils)} onChange={v => upd(i, { price: v })} /></td>
               <td className="num-t">{jod(lineTotal(l))}</td>
-              <td><button className="link x" title="Delete line" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>✕</button></td>
+              <td><button className="link x" data-f4 title="Delete line (F4)" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>✕</button></td>
             </tr>
           })}
           <EntryRow mode={mode} onPick={add} cols={COLS - 2} codeRef={codeRef} showStock={false} onNotFound={notFound} onCreate={admin ? t => setCreating(t) : undefined} />
           <FillerRows have={lines.length + 1} cols={COLS} />
         </tbody>
       </table>
-      <p className="muted small">Price = cost per unit from the dealer's invoice. Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.</p>
+      <p className="muted small">Last Cost = the item's last purchase cost (also filled into Price). Price = cost per unit from the dealer's invoice. Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.</p>
       {err && <div className="error">{err}</div>}
       {saved && <div className="ok">Purchase #{saved.id} saved, {jod(saved.total_fils)} JOD.{saved.warnings.map(w => <div key={w} className="warn-text">⚠ {w}</div>)}</div>}
       <DocFooter remark={remark} setRemark={setRemark} discount={discount} setDiscount={setDiscount} total={total} net={net}

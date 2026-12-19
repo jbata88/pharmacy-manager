@@ -10,6 +10,7 @@ from ..db import get_db
 from ..models import Barcode, Batch, Product, ProductUnit, PurchaseLine, SaleLine, User
 from ..schemas import ProductIn, ProductOut
 from ..security import admin_user, audit, current_user
+from ..stock import last_costs
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
@@ -31,6 +32,7 @@ def to_out(db: Session, p: Product) -> ProductOut:
         "qty_on_hand": qty,
         "sellable_qty": sellable,
         "nearest_expiry": nearest,
+        "last_cost_fils": round(last_costs(db, [p.id]).get(p.id, 0)),
     })
 
 

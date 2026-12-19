@@ -6,6 +6,7 @@ from ..db import get_db
 from ..models import Batch, PurchaseInvoice, Supplier, User
 from ..schemas import SupplierIn, SupplierOut
 from ..security import admin_user, audit, current_user
+from ..stock import next_supplier_code
 
 router = APIRouter(prefix="/api/suppliers", tags=["suppliers"])
 
@@ -15,6 +16,18 @@ def _name_taken(db: Session, name: str, except_id: int | None = None) -> bool:
     if except_id:
         stmt = stmt.where(Supplier.id != except_id)
     return db.scalar(stmt) is not None
+
+
+def _code(db: Session, code: str, except_id: int | None = None) -> str:
+    code = code.strip()
+    if not code:
+        return ""
+    if not code.isdigit() or len(code) > 20:
+        raise HTTPException(400, "Dealer No is a number")
+    for sid, c in db.execute(select(Supplier.id, Supplier.code)):
+        if sid != except_id and c and c.isdigit() and int(c) == int(code):
+            raise HTTPException(409, f"Dealer No {code} is already used")
+    return code
 
 
 def _invoice_count(db: Session, supplier_id: int) -> int:
@@ -35,7 +48,7 @@ def create_supplier(body: SupplierIn, user: User = Depends(current_user), db: Se
         raise HTTPException(400, "Enter the supplier's name")
     if _name_taken(db, name):
         raise HTTPException(409, f"A supplier called {name} already exists")
-    s = Supplier(**body.model_dump() | {"name": name, "phone": body.phone.strip()})
+    s = Supplier(**body.model_dump() | {"name": name, "phone": body.phone.strip(), "code": _code(db, body.code) or next_supplier_code(db)})
     db.add(s)
     db.flush()
     audit(db, user, "create_supplier", "supplier", s.id, name)
@@ -54,7 +67,7 @@ def update_supplier(supplier_id: int, body: SupplierIn, admin: User = Depends(ad
     if _name_taken(db, name, s.id):
         raise HTTPException(409, f"A supplier called {name} already exists")
     changes = []
-    for k, v in (body.model_dump() | {"name": name, "phone": body.phone.strip()}).items():
+    for k, v in (body.model_dump() | {"name": name, "phone": body.phone.strip(), "code": _code(db, body.code, s.id) or s.code}).items():
         if getattr(s, k) != v:
             changes.append(f"{k}: {getattr(s, k)} -> {v}")
             setattr(s, k, v)

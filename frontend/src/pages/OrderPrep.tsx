@@ -3,7 +3,7 @@
  * collects the items of every dealer, grouped by dealer, and stays (also when you leave the screen or close
  * the app) until Finish order is pressed. */
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { api, dmy, jod, localDate, toFils, type Supplier } from '../api'
+import { api, dealerNo, dmy, findDealer, jod, localDate, toFils, type Supplier } from '../api'
 import { useDraft } from '../components/draft'
 import { t } from '../i18n'
 import { exportCsv } from './Inquiry'
@@ -29,9 +29,10 @@ export default function OrderPrep() {
   const [err, setErr] = useState(''); const [done, setDone] = useState('')
   useEffect(() => { api<Supplier[]>('/suppliers').then(s => setSuppliers(s.filter(x => x.active))) }, [])
   useEffect(() => {
-    setNo(sid ? String(sid) : ''); setRows(null); setErr('')
+    setRows(null); setErr('')
     if (sid) api<{ rows: Row[] }>(`/inquiry/order-prep?supplier_id=${sid}`).then(r => setRows(r.rows)).catch(x => setErr((x as Error).message))
   }, [sid])
+  useEffect(() => { setNo(dealerNo(suppliers.find(x => x.id === sid))) }, [sid, suppliers])
   const dealer = suppliers.find(s => s.id === sid)
   const pickOf = (r: Row) => picks[key(sid, r.product_id)]
   const setField = (r: Row, field: 'qty' | 'bonus' | 'cost', v: string) => {
@@ -79,7 +80,7 @@ export default function OrderPrep() {
     <h3>Orders preparation</h3>
     <div className="f-row no-print">
       <label className="f-field"><span>Dealer No</span><input className="f-short" value={no} onChange={e => setNo(e.target.value.replace(/\D/g, ''))}
-        onBlur={() => { const s = suppliers.find(x => x.id === +no); if (s) setSid(s.id); else setNo(sid ? String(sid) : '') }}
+        onBlur={() => { const s = findDealer(suppliers, no); if (s) setSid(s.id); else setNo(dealerNo(suppliers.find(x => x.id === sid))) }}
         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} /></label>
       <label className="f-field wide"><span>Dealer Name</span><select value={sid} onChange={e => setSid(+e.target.value)}>
         <option value={0}>Choose…</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
@@ -95,7 +96,7 @@ export default function OrderPrep() {
         <thead><tr><th>Item Code</th><th>Item Name</th><th>Unit</th><th className="w-qty">Stock</th><th className="w-exp">Nearest expiry</th><th className="w-qty">Expired</th>
           <th className="w-qty">Order Level</th><th className="w-qty">Sold (30 days)</th><th className="w-money">Last Cost</th>
           <th className="w-qty">Order Qty</th><th className="w-qty">Bonus</th><th className="w-money">Cost Price</th></tr></thead>
-        <tbody>{shown.map(r => { const p = pickOf(r); return <tr key={r.product_id} className={p && (+p.qty > 0 || hasBonus(p.bonus)) ? 'picked' : ''}>
+        <tbody>{shown.map(r => { const p = pickOf(r); return <tr key={r.product_id} data-pid={r.product_id} className={p && (+p.qty > 0 || hasBonus(p.bonus)) ? 'picked' : ''}>
           <td className="small">{r.code}</td><td>{r.name}{r.generic_name && <div className="muted small">{r.generic_name}</div>}</td><td>{r.unit}</td>
           <td className={`num-t ${r.stock <= r.reorder_level ? 'bad-text' : ''}`}>{n(r.stock)}</td>
           <td className={soon(r.nearest_expiry) ? 'warn-text' : ''}>{dmy(r.nearest_expiry) || '—'}</td>
@@ -106,11 +107,12 @@ export default function OrderPrep() {
           <td><input className="g-in num order-bonus" autoComplete="off" value={p?.bonus ?? ''} placeholder="0 / %" title="Free units (e.g. 2) or a discount (e.g. 10%)"
             onFocus={e => e.target.select()} onChange={e => setField(r, 'bonus', e.target.value)} onKeyDown={e => move(e, 'order-bonus')} /></td>
           <td><input className="g-in num order-cost" inputMode="decimal" autoComplete="off" value={p?.cost ?? ''} placeholder={r.cost_fils != null ? jod(r.cost_fils) : '0.000'}
-            onFocus={e => e.target.select()} onChange={e => setField(r, 'cost', e.target.value)} onKeyDown={e => move(e, 'order-cost')} /></td>
+            onFocus={e => e.target.select()} onChange={e => setField(r, 'cost', e.target.value)} onKeyDown={e => move(e, 'order-cost')} />
+            <button hidden data-f4 onClick={() => setPicks(o => { const c = { ...o }; delete c[key(sid, r.product_id)]; return c })} /></td>
         </tr> })}
         {!shown.length && <tr><td colSpan={12} className="muted">{rows.length ? 'No item matches.' : 'This dealer has no items yet (set the dealer on the item card, or buy from them).'}</td></tr>}</tbody>
       </table></div>
-      <p className="muted small">Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional. Bonus is free units (type 2) or a discount (type 10%), and a % bonus lowers the line total. An empty Cost Price uses the last cost. Enter goes to the next item.</p>
+      <p className="muted small">Quantities are in boxes (each item's largest unit). Stock does not count expired packs. Red stock = at or below the order level; orange expiry = within 90 days. Bonus and Cost Price are optional. Bonus is free units (type 2) or a discount (type 10%), and a % bonus lowers the line total. An empty Cost Price uses the last cost. Enter goes to the next item. F4 clears the item you are on; F6 opens its Item Inquiry.</p>
     </div>}
 
     <div className="order-list">
