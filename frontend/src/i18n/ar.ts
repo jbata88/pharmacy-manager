@@ -1,6 +1,13 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"O. Cost": "الكلفة",
+"O. Retail": "سعر البيع",
+"dosage": "الجرعة",
+"precautions": "الاحتياطات",
+"interactions": "التداخلات",
+"remarks": "ملاحظات",
+"No Falcon history for this item.": "لا يوجد سجل فالكون لهذا الصنف.",
 "Are you sure you want to save?": "هل أنت متأكد أنك تريد الحفظ؟",
 "Confirm": "تأكيد",
 "Yes": "نعم",

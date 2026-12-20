@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, dealerNo, dmy, findDealer, fmtTime, jod, localDate, toFils, type Product, type Supplier } from '../api'
 import { ItemLookup } from './Products'
+import { FillerRows } from '../components/falcon'
 import { t } from '../i18n'
 
 type UserRef = { id: number; name: string; username: string }
@@ -253,6 +254,7 @@ export function SuggestedOrder() {
 }
 
 /* ---------------- Item Inquiry (with price range search) ---------------- */
+const EMPTY_DETAILS: [string, string][] = ['Dealer', 'Generic Name', 'Category', 'Classification', 'Location', 'Order Level', 'OnHand', 'O. Cost', 'O. Retail', 'Sold this year'].map(k => [k, ''])
 type II = { product_id: number; item_name: string; item_code: string; unit: string; details: [string, string][]
   falcon_count: number; falcon_history: { date: string; kind: string; no: string; qty: number; bonus: number; price_fils: number; total_fils: number; expiry_date: string | null; party: string }[]
   quantities: { expiry_date: string | null; qty: number; retail_fils: number; expired: boolean }[]
@@ -282,9 +284,9 @@ export function ItemInquiry({ pid }: { pid?: number } = {}) {
           <label className="f-field"><span>To</span><input className="f-short num" value={pMax} placeholder="0.000" onChange={e => setPMax(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') byPrice() }} /></label>
           <button onClick={byPrice}>Find</button></div>
         {err && <div className="error">{err}</div>}
-        {data && !found && <table className="fgrid compact f-details"><tbody>
-          <tr><td>Item</td><td><b>{data.item_name}</b> <span className="muted small">{data.item_code}</span></td></tr>
-          {data.details.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>}
+        <table className="fgrid compact f-details"><tbody>
+          <tr><td>Item</td><td>{data && <><b>{data.item_name}</b> <span className="muted small">{data.item_code}</span></>}</td></tr>
+          {(data?.details ?? EMPTY_DETAILS).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
       </div>
       <div className="f-card-wrap">
         <div className="f-row"><b>Alternatives Filter</b>
@@ -293,7 +295,8 @@ export function ItemInquiry({ pid }: { pid?: number } = {}) {
         <table className="fgrid compact"><thead><tr><th>Item Name</th><th className="w-qty">OnHand</th><th className="w-money">Cost</th><th className="w-money">Retail</th><th className="w-qty">Sales</th></tr></thead>
           <tbody>{data?.alternatives.map(a => <tr key={a.product_id} className="clickable" onClick={() => setId(a.product_id)}><td>{a.item_name}</td><td className="num-t">{a.on_hand}</td>
             <td className="num-t">{jod(a.cost_fils)}</td><td className="num-t">{jod(a.retail_fils)}</td><td className="num-t">{a.sales}</td></tr>)}
-            {data && !data.alternatives.length && <tr><td colSpan={5} className="muted">No other item with the same generic name{only ? ' in stock' : ''}.</td></tr>}</tbody></table>
+            {data && !data.alternatives.length && <tr><td colSpan={5} className="muted">No other item with the same generic name{only ? ' in stock' : ''}.</td></tr>}
+            <FillerRows min={6} have={data?.alternatives.length || (data ? 1 : 0)} cols={5} /></tbody></table>
         <p className="muted small">Sales = boxes sold this year. Click an alternative to see it.</p>
       </div>
     </div>
@@ -303,18 +306,21 @@ export function ItemInquiry({ pid }: { pid?: number } = {}) {
           <td>{p.units.map(u => `${u.name} ${jod(u.sell_price_fils)}`).join(' · ')}</td><td className="num-t">{p.sellable_qty} {p.base_unit_name}</td><td>{dmy(p.nearest_expiry)}</td></tr>)}
           {!found.length && <tr><td colSpan={5} className="muted">No item in this price range.</td></tr>}</tbody></table>
       <p className="muted small">An item is listed if its box or strip price is in the range. Click one to see its details.</p></div>}
-    {data && !found && <div className="f-split2">
+    <div className="f-split2">
       <div className="f-card-wrap"><b className="f-label">Available Quantities</b>
         <table className="fgrid compact"><thead><tr><th>Expiry Date</th><th className="w-qty">Quantity</th><th className="w-money">Retail</th></tr></thead>
-          <tbody>{data.quantities.map((q, i) => <tr key={i} className={q.expired ? 'bad' : ''}><td>{dmy(q.expiry_date) || 'no expiry'}{q.expired ? ' (expired)' : ''}</td><td className="num-t">{q.qty}</td><td className="num-t">{jod(q.retail_fils)}</td></tr>)}
-            {!data.quantities.length && <tr><td colSpan={3} className="muted">No stock.</td></tr>}</tbody></table></div>
+          <tbody>{data?.quantities.map((q, i) => <tr key={i} className={q.expired ? 'bad' : ''}><td>{dmy(q.expiry_date) || 'no expiry'}{q.expired ? ' (expired)' : ''}</td><td className="num-t">{q.qty}</td><td className="num-t">{jod(q.retail_fils)}</td></tr>)}
+            {data && !data.quantities.length && <tr><td colSpan={3} className="muted">No stock.</td></tr>}
+            <FillerRows min={4} have={data?.quantities.length || (data ? 1 : 0)} cols={3} /></tbody></table></div>
       <div className="f-card-wrap"><b className="f-label">Item Preview</b>
-        <table className="fgrid compact"><tbody>{(['dosage', 'precautions', 'interactions', 'remarks'] as const).map(k => <tr key={k}><td className="cap">{k}</td><td>{data.info[k] || '—'}</td></tr>)}</tbody></table></div>
-    </div>}
-    {data && !found && data.falcon_count > 0 && <div className="f-card-wrap"><b className="f-label">Falcon history</b> <span className="muted small">{data.falcon_count > data.falcon_history.length ? `latest ${data.falcon_history.length} of ${data.falcon_count} lines` : `${data.falcon_count} lines`}</span>
+        <table className="fgrid compact"><tbody>{(['dosage', 'precautions', 'interactions', 'remarks'] as const).map(k => <tr key={k}><td className="cap">{k}</td><td>{data ? data.info[k] || '—' : ''}</td></tr>)}</tbody></table></div>
+    </div>
+    <div className="f-card-wrap"><b className="f-label">Falcon history</b> <span className="muted small">{!data ? '' : data.falcon_count > data.falcon_history.length ? `latest ${data.falcon_history.length} of ${data.falcon_count} lines` : `${data.falcon_count} lines`}</span>
       <table className="fgrid compact"><thead><tr><th>Date</th><th>Transaction</th><th>V.No</th><th>Dealer</th><th className="w-qty">Qty</th><th className="w-qty">Bonus</th><th className="w-money">Price</th><th className="w-money">Total</th><th className="w-exp">Expiry</th></tr></thead>
-        <tbody>{data.falcon_history.map((h, i) => <tr key={i}><td>{dmy(h.date)}</td><td>{h.kind}</td><td>{h.no}</td><td>{h.party}</td><td className="num-t">{h.qty}</td>
-          <td className="num-t">{h.bonus || ''}</td><td className="num-t">{jod(h.price_fils)}</td><td className="num-t">{jod(h.total_fils)}</td><td>{dmy(h.expiry_date)}</td></tr>)}</tbody></table>
-      <p className="muted small">Lines copied from Falcon (old system), read only. Transactions made in this app are in Daily Transactions.</p></div>}
+        <tbody>{data?.falcon_history.map((h, i) => <tr key={i}><td>{dmy(h.date)}</td><td>{h.kind}</td><td>{h.no}</td><td>{h.party}</td><td className="num-t">{h.qty}</td>
+          <td className="num-t">{h.bonus || ''}</td><td className="num-t">{jod(h.price_fils)}</td><td className="num-t">{jod(h.total_fils)}</td><td>{dmy(h.expiry_date)}</td></tr>)}
+          {data && !data.falcon_count && <tr><td colSpan={9} className="muted">No Falcon history for this item.</td></tr>}
+          <FillerRows min={4} have={data?.falcon_history.length || (data ? 1 : 0)} cols={9} /></tbody></table>
+      <p className="muted small">Lines copied from Falcon (old system), read only. Transactions made in this app are in Daily Transactions.</p></div>
   </div>
 }

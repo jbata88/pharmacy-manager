@@ -397,7 +397,7 @@ const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) re
     expect(JSON.stringify(after) !== JSON.stringify(before), 'no new sale')
     await pg.evaluate(() => { window.__noAutoYes = false })
   })
-  await step('Keyboard', 'F4 deletes the line you are on; F6 opens Item Inquiry for it in a popup; Esc / Close goes back to the sale as typed', async () => {
+  await step('Keyboard', 'F4 deletes the line you are on; F6 opens Item Inquiry for it in a popup (full view even when empty); Esc / Close goes back to the sale as typed', async () => {
     await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
     await go(pg, '/sale'); await scanCode(pg, 'P', 1); await scanCode(pg, 'V', 1)
     expect(await pg.locator('table.fgrid tr.line').count() === 2, 'two lines')
@@ -410,6 +410,9 @@ const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) re
     await shot(pg, 'en', 'item-inquiry-popup')
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(300)
     expect(await pg.locator('.inq-pop').count() === 0 && await pg.locator('table.fgrid tr.line').count() === 1, 'Esc did not close / sale changed')
+    await go(pg, '/item-inquiry')
+    expect(await pg.locator('.f-details tr').count() >= 11 && (await pg.locator('body').innerText()).includes('Available Quantities') && (await pg.locator('body').innerText()).includes('Falcon history'), 'Item Inquiry not in full view before a search')
+    await go(pg, '/sale')
     await pg.locator('table.fgrid tr.line').first().locator('input').first().focus(); await pg.keyboard.press('F6'); await pg.waitForTimeout(800)
     await pg.click('.inq-close'); await pg.waitForTimeout(300)
     expect(await pg.locator('.inq-pop').count() === 0 && (await pg.locator('table.fgrid tr.line').first().innerText()).includes('VOLTFAST'), 'Close did not go back to the sale')
