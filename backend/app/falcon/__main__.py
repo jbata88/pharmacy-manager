@@ -38,7 +38,7 @@ def fill_costs_main(dump_path: str) -> int:
     from app import db as dbmod
     from app.backup import safety_copy
     from app.falcon.dump import Dump, open_dump
-    from app.falcon.importer import fill_costs
+    from app.falcon.importer import fill_costs, fill_taxes
     from app.main import init_db
     from app.models import AuditLog
     init_db()
@@ -47,10 +47,13 @@ def fill_costs_main(dump_path: str) -> int:
     with Dump(path) as dump, dbmod.SessionLocal() as db:
         print(f"Reading {path} ...")
         res = fill_costs(db, dump)
+        tax = fill_taxes(db, dump)
         db.add(AuditLog(action="falcon_fill_costs", entity="import",
-                        detail=json.dumps({"filled": res["filled"], "batches": res["batches"]})))
+                        detail=json.dumps({"filled": res["filled"], "batches": res["batches"], "tax_updated": tax["updated"]})))
         db.commit()
     print(f"\nCost price filled in for {res['filled']} items ({res['batches']} stock batches with no cost fixed too).")
+    print(f"Tax % set from Falcon for {tax['updated']} items" + (f" ({tax['kept']} items you changed yourself were kept)" if tax["kept"] else "") + ".")
+    print("Active items by tax rate: " + ", ".join(f"{k}: {v}" for k, v in tax["rates"].items()))
     if res["still_missing"]:
         print(f"{len(res['still_missing'])} items have no cost in Falcon either, e.g.: " + ", ".join(res["still_missing"][:10]))
     return 0

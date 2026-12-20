@@ -47,7 +47,16 @@ export default function Purchases() {
   const lineTotal = (l: Line) => toFils(l.cost) * l.qty - toFils(l.disc)
   const total = lines.reduce((s, l) => s + lineTotal(l), 0)
   const invDisc = toFils(discount)
-  const net = total - (Number.isFinite(invDisc) ? invDisc : 0)
+  // tax is added on top of the (before-tax) invoice prices, per item rate, after line and invoice discounts
+  const disc = Number.isFinite(invDisc) ? invDisc : 0
+  let left = disc
+  const tax = lines.reduce((s, l, i) => {
+    const lt = lineTotal(l)
+    const share = i === lines.length - 1 ? left : (total ? Math.round(disc * lt / total) : 0)
+    left -= share
+    return s + Math.round((lt - share) * (l.product.tax_rate_bp || 0) / 10000)
+  }, 0)
+  const net = total - disc + (Number.isFinite(tax) ? tax : 0)
 
   const save = async () => {
     setErr(''); setSaved(null)
@@ -107,10 +116,10 @@ export default function Purchases() {
           <FillerRows have={lines.length + 1} cols={COLS} />
         </tbody>
       </table>
-      <p className="muted small">Last Cost = the item's last purchase cost (also filled into Price). Price = cost per unit from the dealer's invoice. Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.</p>
+      <p className="muted small">Last Cost = the item's last purchase cost (also filled into Price). Price = cost per unit from the dealer's invoice, before tax (each item's tax % is added in Tax). Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.</p>
       {err && <div className="error">{err}</div>}
       {saved && <div className="ok">Purchase #{saved.id} saved, {jod(saved.total_fils)} JOD.{saved.warnings.map(w => <div key={w} className="warn-text">⚠ {w}</div>)}</div>}
-      <DocFooter remark={remark} setRemark={setRemark} discount={discount} setDiscount={setDiscount} total={total} net={net}
+      <DocFooter remark={remark} setRemark={setRemark} discount={discount} setDiscount={setDiscount} tax={Number.isFinite(tax) ? tax : 0} total={total} net={net}
         extraLeft={<label className="check"><input type="checkbox" checked={allowNoExpiry} onChange={e => setAllowNoExpiry(e.target.checked)} /> Allow lines without expiry</label>}
         onSave={save} canSave={lines.length > 0} />
       <details className="f-recent">
@@ -121,6 +130,7 @@ export default function Purchases() {
             {open === p.id && <tr><td colSpan={6}><table className="inner"><tbody>{p.lines.map((l, i) =>
               <tr key={i}><td>{l.product_name}</td><td>{l.qty}{l.bonus_qty ? ` + ${l.bonus_qty} bonus` : ''} {l.unit_name}</td><td>batch {l.batch_no || '—'}</td><td>exp {dmy(l.expiry_date) || '—'}</td><td className="num">{jod(l.line_total_fils)}</td></tr>)}
               {!!p.discount_fils && <tr><td colSpan={4}>Invoice discount</td><td className="num">-{jod(p.discount_fils)}</td></tr>}
+              {!!p.tax_fils && <tr><td colSpan={4}>Tax</td><td className="num">+{jod(p.tax_fils)}</td></tr>}
               {p.notes && <tr><td colSpan={5} className="muted">Remark: {p.notes}</td></tr>}</tbody></table></td></tr>}
           </Fragment>)}</tbody></table>
       </details>

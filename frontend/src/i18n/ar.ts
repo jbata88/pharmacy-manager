@@ -585,7 +585,7 @@ const ar: Record<string, string> = {
 "Previous cost": "الكلفة السابقة",
 "Previous cost is the last price paid to the same supplier for the same item and pack size.": "الكلفة السابقة هي آخر سعر دُفع لنفس المورد لنفس الصنف وحجم العبوة.",
 "Price": "السعر",
-"Last Cost = the item's last purchase cost (also filled into Price). Price = cost per unit from the dealer's invoice. Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.": "آخر كلفة = آخر سعر شراء للصنف (ويُعبّأ في السعر). السعر = كلفة الوحدة من فاتورة المورد. سعر البيع = سعر الرف الجديد (اتركه فارغاً للإبقاء عليه). الانتهاء: يوم/شهر/سنة، أو اكتب 052028 لأيار 2028. رقم التشغيلة اختياري.",
+"Last Cost = the item's last purchase cost (also filled into Price). Price = cost per unit from the dealer's invoice, before tax (each item's tax % is added in Tax). Retail = new shelf price (leave empty to keep it). Expiry: day/month/year, or type 052028 for May 2028. Batch is optional.": "آخر كلفة = آخر سعر شراء للصنف (ويُعبّأ في السعر). السعر = كلفة الوحدة من فاتورة المورد قبل الضريبة (تُضاف نسبة ضريبة كل صنف في الضريبة). سعر البيع = سعر الرف الجديد (اتركه فارغاً للإبقاء عليه). الانتهاء: يوم/شهر/سنة، أو اكتب 052028 لأيار 2028. رقم التشغيلة اختياري.",
 "Price from": "السعر من",
 "Price range (JOD)": "نطاق السعر (دينار)",
 "Prices (JOD)": "الأسعار (دينار)",

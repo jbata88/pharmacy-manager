@@ -186,7 +186,7 @@ def test_daily_inquiry_shows_own_purchases_cash_and_credit(client, admin, setup)
     assert r.status_code == 200, r.text
     sell(client, admin, setup, 2)  # 1000 cash
     st = client.get("/api/inquiry/tally/status", headers=admin).json()
-    assert st["purchase_count"] == 2 and st["purchase_credit_fils"] == 2700 and st["purchase_cash_fils"] == 2000
+    assert st["purchase_count"] == 2 and st["purchase_credit_fils"] == 3132 and st["purchase_cash_fils"] == 2320
     assert st["expected_cash_fils"] == 1000  # purchases are shown, not taken from the drawer
 
 

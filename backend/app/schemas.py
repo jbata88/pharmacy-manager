@@ -208,6 +208,7 @@ class PurchaseOut(ORM):
     notes: str
     payment_method: str = "credit"
     discount_fils: int = 0
+    tax_fils: int = 0
     created_at: datetime
     lines: list[PurchaseLineOut] = []
     warnings: list[str] = []

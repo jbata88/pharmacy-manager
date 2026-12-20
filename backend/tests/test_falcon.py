@@ -230,3 +230,22 @@ def test_fill_costs_only_fills_empty(client, tmp_path):
         assert res["filled"] == 1
         assert prods["falcon:6291100000011"].cost_price_fils == 1140
         assert prods["falcon:6221035404005"].cost_price_fils == 777
+
+
+def test_fill_taxes_from_falcon_keeps_user_changes(client, tmp_path):
+    from app.db import SessionLocal
+    from app.falcon.importer import fill_taxes
+    from app.models import AuditLog
+    with Dump(make_dump(tmp_path / "t.dmp")) as d, SessionLocal() as db:
+        run(db, d, history=False, log=lambda *_: None)
+        prods = {p.legacy_id: p for p in db.scalars(select(Product))}
+        assert prods["falcon:6291100000011"].tax_rate_bp == 400 and prods["falcon:6221035404005"].tax_rate_bp == 1600
+        prods["falcon:6291100000011"].tax_rate_bp = 0          # lost: filled again
+        prods["falcon:6221035404005"].tax_rate_bp = 800        # changed by a user: kept
+        db.add(AuditLog(action="update_product", entity="product", entity_id=prods["falcon:6221035404005"].id, detail="tax_rate_bp: 1600 -> 800"))
+        db.commit()
+        res = fill_taxes(db, d)
+        db.commit()
+        assert res["updated"] == 1 and res["kept"] == 1
+        assert prods["falcon:6291100000011"].tax_rate_bp == 400 and prods["falcon:6221035404005"].tax_rate_bp == 800
+        assert "4%" in res["rates"]

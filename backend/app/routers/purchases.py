@@ -20,7 +20,7 @@ def purchase_out(inv: PurchaseInvoice, warnings: list[str] | None = None) -> Pur
     return PurchaseOut(
         id=inv.id, supplier_id=inv.supplier_id, supplier_name=inv.supplier.name, invoice_no=inv.invoice_no,
         invoice_date=inv.invoice_date, total_fils=inv.total_fils, notes=inv.notes, created_at=inv.created_at,
-        payment_method=inv.payment_method or "credit", discount_fils=inv.discount_fils or 0,
+        payment_method=inv.payment_method or "credit", discount_fils=inv.discount_fils or 0, tax_fils=inv.tax_fils or 0,
         warnings=warnings or [],
         lines=[PurchaseLineOut(id=l.id, product_id=l.product_id, product_name=l.product.name, unit_name=l.unit.name,
                                batch_no=l.batch.batch_no, expiry_date=l.batch.expiry_date, qty=l.qty,
@@ -58,6 +58,7 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
     if body.discount_fils > gross_sum:
         raise HTTPException(400, "The invoice discount is bigger than the invoice total")
     disc_left = body.discount_fils
+    tax_total = 0
     for i, ln in enumerate(body.lines, start=1):
         product = db.get(Product, ln.product_id)
         unit = db.get(ProductUnit, ln.unit_id)
@@ -73,6 +74,7 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
         # the invoice discount lowers each line's real cost in proportion to its value
         share = disc_left if i == len(body.lines) else (round(body.discount_fils * line_total / gross_sum) if gross_sum else 0)
         disc_left -= share
+        tax_total += round((line_total - share) * (product.tax_rate_bp or 0) / 10000)  # tax on the price after discounts
         cost_per_base = round((line_total - share) / base_in) if base_in else 0  # bonus goods lower the real cost
 
         batch_no = ln.batch_no.strip()
@@ -101,7 +103,8 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
         if unit.sell_price_fils and unit.sell_price_fils < ln.unit_cost_fils:
             warnings.append(f"{product.name}: sell price per {unit.name} is below cost")
 
-    inv.total_fils = total - body.discount_fils
+    inv.tax_fils = tax_total
+    inv.total_fils = total - body.discount_fils + tax_total  # what is owed to the dealer
     db.commit()
     db.refresh(inv)
     return purchase_out(inv, warnings)

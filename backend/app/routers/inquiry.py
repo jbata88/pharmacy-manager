@@ -166,7 +166,7 @@ def transactions(kind: str = "all", date_from: date | None = None, date_to: date
             gross = sum(l.qty * l.unit_cost_fils for l in p.lines)
             out.append({"kind": "purchase", "trans_name": KIND_LABEL["purchase"], "date": p.created_at, "no": p.id,
                         "acc_code": p.supplier.code or str(p.supplier_id), "acc_name": p.supplier.name, "case": p.payment_method or "credit",
-                        "total_fils": gross, "disc_fils": gross - p.total_fils, "tax_fils": 0, "net_fils": p.total_fils,
+                        "total_fils": gross, "disc_fils": gross - (p.total_fils - (p.tax_fils or 0)), "tax_fils": p.tax_fils or 0, "net_fils": p.total_fils,
                         "user": _uname(db.get(User, p.user_id)), "notes": p.notes or "", "original_no": p.invoice_no,
                         "lines": [{"item_code": (l.product.barcodes[0].code if l.product.barcodes else ""),
                                    "item_name": l.product.name, "exp_date": l.batch.expiry_date, "qty": l.qty, "unit": l.unit.name,
@@ -257,7 +257,7 @@ def sales_profit(date_from: date | None = None, date_to: date | None = None,
     sales, tax = db.execute(select(func.coalesce(func.sum(Sale.total_fils), 0), func.coalesce(func.sum(Sale.tax_fils), 0))
                             .where(*done)).one()
     sales_cost = db.scalar(select(func.coalesce(func.sum(SaleLine.cost_fils), 0)).join(Sale).where(*done))
-    purchases = db.scalar(select(func.coalesce(func.sum(PurchaseInvoice.total_fils), 0))
+    purchases = db.scalar(select(func.coalesce(func.sum(PurchaseInvoice.total_fils - PurchaseInvoice.tax_fils), 0))
                           .where(PurchaseInvoice.created_at >= start, PurchaseInvoice.created_at <= end))
 
     def docs(kind):

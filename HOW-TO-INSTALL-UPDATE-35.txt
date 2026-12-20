@@ -1,0 +1,22 @@
+Update 35: item tax % from Falcon, tax on Purchase
+(includes updates 7-34)
+=================================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Double-click fill_falcon_costs.bat once (the Falcon backup BACKUP_*.dmp must be in the pharmacy-manager
+   folder or the folder above it). It sets every Falcon item's tax % from Falcon (items whose tax you changed
+   yourself are kept), fills empty costs, and shows how many items have each tax rate. A copy of the data
+   is saved first. Safe to run again.
+6. Start Pharmacy Manager as usual.
+
+What's new
+- Each item's tax % comes from Falcon (go-live import and fill_falcon_costs.bat).
+- Item card (Add / Change item): "Tax Perc %" sets or changes the item's tax.
+- Purchase: prices are before tax; a Tax box next to the Discount shows the invoice's total tax
+  (each item's tax % on its line after discounts), and NET TOTAL = total - discount + tax.
+  The saved invoice total (what is owed to the dealer) includes the tax; stock cost stays before tax.

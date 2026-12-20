@@ -152,7 +152,7 @@ def test_purchase_line_and_invoice_discount(client, admin, setup):
                    "unit_cost_fils": 900, "discount_fils": 300, "expiry_date": str(date.today() + timedelta(days=400))}]})
     assert r.status_code == 200, r.text
     p = r.json()
-    assert p["total_fils"] == 1800 - 300 - 300 and p["payment_method"] == "cash" and p["discount_fils"] == 300
+    assert p["total_fils"] == 1800 - 300 - 300 + 192 and p["tax_fils"] == 192 and p["payment_method"] == "cash" and p["discount_fils"] == 300
     assert p["lines"][0]["line_total_fils"] == 1500 and p["lines"][0]["discount_fils"] == 300
     b = client.get(f"/api/stock/batches?product_id={setup['product']['id']}", headers=admin).json()[0]
     assert b["cost_per_base_fils"] == round(1200 / 6)

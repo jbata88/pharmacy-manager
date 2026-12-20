@@ -419,12 +419,15 @@ const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) re
     await pg.locator('table.fgrid tr.line').first().locator('input').first().focus(); await pg.keyboard.press('F4'); await pg.waitForTimeout(300)
     expect(await pg.locator('table.fgrid tr.line').count() === 0, 'line kept')
   })
-  await step('Purchases', 'Purchase shows the item\'s Last Cost and fills it into Price; dealers keep Falcon-style numbers', async () => {
+  await step('Purchases', 'Purchase shows the item\'s Last Cost and fills it into Price, and the invoice tax next to the discount; dealers keep Falcon-style numbers', async () => {
     await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
     await go(pg, '/purchases'); await scanCode(pg, 'P')
     const cells = await pg.locator('table.fgrid tr.line').first().locator('td').allInnerTexts()
     const price = await pg.locator('table.fgrid tr.line').first().locator('input.g-in.num, input.num').nth(2).inputValue().catch(() => '')
     expect(cells.some(c => /^\d+\.\d{3}$/.test(c.trim())), 'no Last Cost shown: ' + cells.join(' | '))
+    const taxBox = pg.locator('.f-footer .f-field:has-text("Tax") input'); expect(await taxBox.count() === 1, 'no Tax next to the discount')
+    const tx = +(await taxBox.inputValue()); const tt = await pg.locator('.f-totals b').allInnerTexts()
+    expect(Math.abs(+tt[0] + tx - +tt[1]) < 0.0015, `NET TOTAL is not TOTAL + tax: ${tt.join(' / ')} tax ${tx}`)
     await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
     const sup = await api(pg, '/suppliers'); expect(sup.body.every(x => /^\d{5}$/.test(x.code)), 'codes ' + sup.body.map(x => x.code).join(','))
     await go(pg, '/suppliers'); expect((await pg.locator('table th').first().innerText()).includes('Dealer No'), 'no Dealer No column')

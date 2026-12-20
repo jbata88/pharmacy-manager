@@ -165,6 +165,7 @@ class PurchaseInvoice(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     payment_method: Mapped[str] = mapped_column(String(20), default="credit", server_default="credit")  # cash | credit
     discount_fils: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # invoice discount
+    tax_fils: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # tax added on top (prices are before tax)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     supplier: Mapped[Supplier] = relationship()

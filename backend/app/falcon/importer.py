@@ -251,6 +251,7 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
             linked += 1
             if not p.legacy_id:
                 p.legacy_id = legacy
+            p.tax_rate_bp = tax_bp  # Falcon's tax % on the item card is the one in use at go-live
             for attr, v in (("generic_name", clean(it.get("GenericName"))), ("category", cat),
                             ("manufacturer", clean(it.get("Manufactorer")))):
                 if v and not getattr(p, attr):
@@ -499,3 +500,35 @@ def cost_from_history(db: Session) -> int:
           SELECT 1 FROM legacy_history h WHERE h.product_id = products.id AND h.kind = 'purchase' AND h.unit_price_fils > 0)
     """)).rowcount
     return n or 0
+
+
+def fill_taxes(db: Session, dump: Dump) -> dict:
+    """Set each Falcon item's tax % from Falcon's item card (Item_Card.ExgPrc), except items whose tax a user
+    has already changed in this app (seen in the audit log). Returns {"updated": n, "kept": n, "rates": {pct: count}}."""
+    from collections import Counter
+    from ..models import AuditLog
+    years = dump.year_schemas()
+    Y = years[max(years)]
+    items: dict[str, dict] = {}
+    for r in dump.rows(Y, "Item_Card"):
+        code = clean(r.get("ItemOCode")) or clean(r.get("ItemNCode"))
+        if not code and clean(r.get("ItemNameA")):
+            code = "name:" + clean(r.get("ItemNameA"))[:59]
+        if code:
+            items.setdefault(code, r)
+    edited = set(db.scalars(select(AuditLog.entity_id).where(AuditLog.entity == "product", AuditLog.action == "update_product",
+                                                             AuditLog.detail.like("%tax_rate_bp%"))))
+    updated = kept = 0
+    for p in db.scalars(select(Product).where(Product.legacy_id.like(f"{SOURCE}:%"))):
+        it = items.get(p.legacy_id[len(SOURCE) + 1:])
+        if it is None:
+            continue
+        bp = int(round((it.get("ExgPrc") or 0) * 100))
+        if p.id in edited:
+            kept += 1
+        elif p.tax_rate_bp != bp:
+            p.tax_rate_bp = bp
+            updated += 1
+    db.flush()
+    rates = Counter(f"{bp / 100:g}%" for bp in db.scalars(select(Product.tax_rate_bp).where(Product.active.is_(True))))
+    return {"updated": updated, "kept": kept, "rates": dict(sorted(rates.items(), key=lambda kv: float(kv[0][:-1])))}
