@@ -294,3 +294,11 @@ table.fgrid tr.line:focus-within td { background: #e3eefc; }
 .statusbar span { padding: 3px 14px; border-inline-end: 1px solid #b9c0c8; }
 .statusbar span:nth-child(2) { color: var(--navy); font-weight: 700; }
 @media print { .statusbar { display: none; } }
+
+/* Save confirmation (Yes / No) */
+.confirm-back { position: fixed; inset: 0; background: rgba(20,30,50,.35); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+.confirm-box { background: #f0f0f0; border: 1px solid #7a8794; border-radius: 3px; min-width: 340px; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+.confirm-title { background: linear-gradient(#3a7bd5, #1f5fbf); color: #fff; font-weight: 700; padding: 6px 12px; }
+.confirm-q { margin: 18px 18px 14px; font-size: 15px; color: var(--navy); }
+.confirm-btns { display: flex; gap: 10px; justify-content: flex-end; padding: 0 18px 14px; }
+.confirm-btns button { min-width: 80px; }

@@ -1,0 +1,16 @@
+Update 28: "Are you sure you want to save?"
+(includes updates 7-27)
+==========================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- Every save (the Save button or F2, on every screen) first asks "Are you sure you want to save?".
+  Yes (or Enter) saves. No (or Esc) keeps you on the same screen with everything as you typed it.
+  Works in English and Arabic.

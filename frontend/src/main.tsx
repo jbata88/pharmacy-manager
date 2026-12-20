@@ -6,9 +6,11 @@ import App from './App'
 import { AuthProvider } from './auth'
 import { startI18n } from './i18n'
 import { startSortableTables } from './components/sortTables'
+import { startConfirmSave } from './components/confirmSave'
 
 startI18n()
 startSortableTables()
+startConfirmSave()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

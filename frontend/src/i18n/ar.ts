@@ -1,6 +1,9 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Are you sure you want to save?": "هل أنت متأكد أنك تريد الحفظ؟",
+"Confirm": "تأكيد",
+"Yes": "نعم",
 "Falcon history": "سجل فالكون",
 "Lines copied from Falcon (old system), read only. Transactions made in this app are in Daily Transactions.": "أسطر منقولة من فالكون (النظام القديم)، للقراءة فقط. حركات هذا البرنامج في تقرير الحركات اليومية.",
 "Falcon (old system), read only": "فالكون (النظام القديم)، للقراءة فقط",

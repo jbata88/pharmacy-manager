@@ -34,9 +34,10 @@ async function soldPick(pg, q, qty) {
 const go = async (pg, path) => { await pg.goto(U + path); await pg.waitForTimeout(700) }
 const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.png` })
 
+const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) return; const y = document.querySelector('.confirm-yes'); if (y) setTimeout(() => y.isConnected && y.click(), 30) }).observe(document, { childList: true, subtree: true }) }
 ;(async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, acceptDownloads: true });
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, acceptDownloads: true }); await ctx.addInitScript(AUTO_YES);
   ctx.setDefaultTimeout(6000)
   const pg = await ctx.newPage();
   const pageErrors = []; pg.on('pageerror', e => pageErrors.push(e.message))
@@ -378,6 +379,24 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
     await go(pg, '/daily-transactions'); await pg.click('button:has-text("Prepare")'); await pg.waitForTimeout(800)
     const n = await pg.locator('table tbody tr').count(); expect(n >= 8, 'rows ' + n); await shot(pg, 'en', 'daily-transactions')
   })
+  await step('General', 'Every save asks "Are you sure you want to save?": No keeps the page as typed, Yes (or Enter) saves', async () => {
+    await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
+    await go(pg, '/sale'); await pg.evaluate(() => { window.__noAutoYes = true })
+    await scanCode(pg, 'P', 1)
+    const before = (await api(pg, '/sales?limit=1')).body
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(400)
+    expect(await pg.locator('.confirm-box').count() === 1, 'no question on F2')
+    expect((await pg.locator('.confirm-q').innerText()).includes('Are you sure you want to save?'), 'question text')
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300)
+    expect(await pg.locator('.confirm-box').count() === 0 && await pg.locator('table.fgrid tr.line').count() === 1, 'No did not keep the sale on the page')
+    await pg.click('button.f-save'); await pg.waitForTimeout(300); await pg.click('.confirm-no'); await pg.waitForTimeout(300)
+    expect(await pg.locator('table.fgrid tr.line').count() === 1, 'No (mouse) did not keep the sale')
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(400); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900)
+    expect(await pg.locator('table.fgrid tr.line').count() === 0, 'Yes did not save')
+    const after = (await api(pg, '/sales?limit=1')).body
+    expect(JSON.stringify(after) !== JSON.stringify(before), 'no new sale')
+    await pg.evaluate(() => { window.__noAutoYes = false })
+  })
   await step('Keyboard', 'F4 deletes the line you are on; F6 opens Item Inquiry for it', async () => {
     await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
     await go(pg, '/sale'); await scanCode(pg, 'P', 1); await scanCode(pg, 'V', 1)
@@ -440,7 +459,7 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
 
   // ---------------------------------------------------------------- roles
   await step('Sign in & users', 'Staff user: no Admin menu, cannot void or change prices', async () => {
-    const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p2 = await c2.newPage(); p2.on('dialog', d => d.accept())
+    const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); await c2.addInitScript(AUTO_YES); const p2 = await c2.newPage(); p2.on('dialog', d => d.accept())
     await p2.goto(U); await p2.getByLabel('Username').fill('doaa'); await p2.getByLabel('Password').fill('temp123'); await p2.click('button:has-text("Sign in")'); await p2.waitForTimeout(800)
     if (await p2.locator('text=Please choose a new password').count()) {
       await p2.getByLabel('Current password').fill('temp123'); await p2.getByLabel('New password (6+ characters)').fill('doaa456'); await p2.getByLabel('Repeat new password').fill('doaa456'); await p2.click('button:has-text("Save")'); await p2.waitForTimeout(800)
@@ -453,7 +472,7 @@ const shot = (pg, lang, name) => pg.screenshot({ path: `${SHOT}/${lang}/${name}.
 
   // ---------------------------------------------------------------- more checks (full cycle, 14 Dec)
   const staff = async () => {
-    const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p2 = await c2.newPage(); p2.on('dialog', d => d.accept())
+    const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); await c2.addInitScript(AUTO_YES); const p2 = await c2.newPage(); p2.on('dialog', d => d.accept())
     await p2.goto(U); await p2.getByLabel('Username').fill('doaa'); await p2.getByLabel('Password').fill('doaa456'); await p2.click('button:has-text("Sign in")'); await p2.waitForTimeout(800)
     return { c2, p2 }
   }
