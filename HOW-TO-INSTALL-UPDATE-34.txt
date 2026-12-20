@@ -12,5 +12,6 @@ Install this on top of falcon-screens-update-6.zip (or any full package).
 
 What's new
 - Purchase: the Item Name column is much wider (the other columns are narrower), so names are not cramped.
-- Also includes update 33 (Falcon cost prices: fill_falcon_costs.bat). If you already ran update 33, nothing
-  more to do; if not, see HOW-TO-INSTALL-UPDATE-33.txt for that one step.
+- Also includes update 33 (Falcon cost prices). If you have not done it yet: after installing, double-click
+  fill_falcon_costs.bat once (with the Falcon backup BACKUP_*.dmp in the pharmacy-manager folder or the folder
+  above it). It only fills empty item costs and saves a copy of the data first. Safe to run again.
