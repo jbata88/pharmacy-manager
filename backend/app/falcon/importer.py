@@ -224,7 +224,7 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
     by_legacy = {p.legacy_id: p for p in products if p.legacy_id}
     preexisting = {id(p) for p in products}
     prod_by_code: dict[str, Product] = {}
-    added = linked = barcodes_added = barcode_conflicts = 0
+    added = linked = barcodes_added = barcode_conflicts = no_cost = 0
     for code, it in items.items():
         legacy = f"{SOURCE}:{code}"
         codes = idx.codes_for(code)
@@ -255,6 +255,12 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
                             ("manufacturer", clean(it.get("Manufactorer")))):
                 if v and not getattr(p, attr):
                     setattr(p, attr, v[:100])
+        if not p.cost_price_fils:  # Falcon's "Cost Price" on the item card (last purchase cost)
+            p.cost_price_fils = unit_cost(it)
+            if not p.cost_price_fils:
+                no_cost += 1
+                if (it.get("AvalQ") or 0) > 0 or code in active_codes:
+                    rep.problem(code, name, "no cost price in Falcon (last, average and first cost are all 0)")
         for c in codes:
             if c in by_barcode:
                 if by_barcode[c] is not p:
@@ -272,6 +278,7 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
                        "Products marked active (stock, or sold/bought since last year)":
                            sum(1 for p in prod_by_code.values() if p.active),
                        "Sold by strip (name says 1 SACHET / 1SH)": sum(1 for p in prod_by_code.values() if p.base_unit_name == "strip"),
+                       "Items with no cost price in Falcon": no_cost,
                        "Barcodes added": barcodes_added, "Barcode clashes": barcode_conflicts,
                        "Suppliers": len(sup_by_code)})
 
@@ -433,7 +440,62 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
                                     "imported_jod": ours[kind] / 1000, "lines_without_item": unmatched[kind]})
         db.flush()
 
+    if history:
+        from_hist = cost_from_history(db)
+        if from_hist:
+            rep.counts["Items given a cost from their last Falcon purchase (card cost was 0)"] = from_hist
+            rep.counts["Items with no cost price in Falcon"] -= from_hist
     rep.users = [{"code": clean(u.get("AccountNo")), "name": clean(u.get("AccountName"))} for u in dump.rows(Y, "Uhead")]
     rep.counts["Falcon users (not copied; create them in the app)"] = len(rep.users)
     rep.counts["Insurance companies (not copied)"] = sum(1 for a in accounts.values() if a.get("TypeNo") == 25)
     return rep
+
+
+def fill_costs(db: Session, dump: Dump, log=print) -> dict:
+    """Give imported Falcon items that have no cost price the cost Falcon shows (last purchase cost).
+    Only empty costs are filled; nothing else changes. Returns counts and the names still without a cost."""
+    years = dump.year_schemas()
+    Y = years[max(years)]
+    items: dict[str, dict] = {}
+    for r in dump.rows(Y, "Item_Card"):
+        code = clean(r.get("ItemOCode")) or clean(r.get("ItemNCode"))
+        if not code and clean(r.get("ItemNameA")):
+            code = "name:" + clean(r.get("ItemNameA"))[:59]
+        if code:
+            items.setdefault(code, r)
+    filled, still, batches = 0, [], 0
+    for p in db.scalars(select(Product).where(Product.legacy_id.like(f"{SOURCE}:%"))):
+        it = items.get(p.legacy_id[len(SOURCE) + 1:])
+        if it is None:
+            continue
+        cost = unit_cost(it)
+        if not p.cost_price_fils:
+            if cost:
+                p.cost_price_fils = cost
+                filled += 1
+            else:
+                still.append(p.name)
+        if cost:
+            for b in db.scalars(select(Batch).where(Batch.product_id == p.id, Batch.cost_per_base_fils == 0)):
+                b.cost_per_base_fils = cost
+                batches += 1
+    db.flush()
+    from_hist = cost_from_history(db)
+    if from_hist:
+        still = [n for n in still if n not in set(db.scalars(select(Product.name).where(
+            Product.cost_price_fils > 0, Product.name.in_(still))))]
+    return {"filled": filled + from_hist, "batches": batches, "still_missing": still}
+
+
+def cost_from_history(db: Session) -> int:
+    """Products still without a cost price take the price of their latest Falcon purchase line."""
+    from sqlalchemy import text
+    n = db.execute(text("""
+        UPDATE products SET cost_price_fils = (
+          SELECT h.unit_price_fils FROM legacy_history h
+          WHERE h.product_id = products.id AND h.kind = 'purchase' AND h.unit_price_fils > 0
+          ORDER BY h.doc_date DESC, h.id DESC LIMIT 1)
+        WHERE cost_price_fils = 0 AND EXISTS (
+          SELECT 1 FROM legacy_history h WHERE h.product_id = products.id AND h.kind = 'purchase' AND h.unit_price_fils > 0)
+    """)).rowcount
+    return n or 0
