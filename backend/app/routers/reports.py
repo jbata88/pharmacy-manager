@@ -259,6 +259,34 @@ def batch_trace(batch: str = "", product: str = "", _: User = Depends(current_us
 SALES_WHERE = "s.created_at BETWEEN :start AND :end"
 
 
+
+# ---------------- Falcon (old system) sales, read only ----------------
+# Lines copied from Falcon into legacy_history. They are only added to report tables here; they never touch
+# stock, day totals or Close day. Falcon quantities are boxes: converted to the item's smallest unit.
+
+def _falcon_params(f, t):
+    return {"ff": str(f), "ft": str(t)}
+
+
+def _falcon_items(db, f, t) -> list[dict]:
+    return q(db, """SELECT COALESCE(p.name, NULLIF(lh.item_name, ''), lh.item_code) AS name,
+                   SUM(CASE lh.kind WHEN 'sale' THEN 1 ELSE -1 END * lh.qty * COALESCE(u.factor, 1)) AS qty,
+                   SUM(CASE lh.kind WHEN 'sale' THEN 1 ELSE -1 END * lh.line_total_fils) AS sales
+                   FROM legacy_history lh LEFT JOIN products p ON p.id = lh.product_id
+                   LEFT JOIN (SELECT product_id, MAX(factor) AS factor FROM product_units GROUP BY product_id) u ON u.product_id = lh.product_id
+                   WHERE lh.kind IN ('sale', 'sale_return') AND lh.doc_date BETWEEN :ff AND :ft GROUP BY 1""", **_falcon_params(f, t))
+
+
+def _falcon_docs(db, f, t, kind="sale") -> str:
+    """One row per Falcon invoice (sale or sale return) in the period."""
+    return f"""(SELECT lh.doc_no, lh.doc_date, MIN(lh.doc_time) AS doc_time, MAX(lh.payment) AS payment, MAX(lh.user_code) AS user_code,
+               SUM(lh.line_total_fils) AS total FROM legacy_history lh
+               WHERE lh.kind = '{kind}' AND lh.doc_date BETWEEN :ff AND :ft GROUP BY lh.doc_no, lh.doc_date)"""
+
+
+FALCON_NOTE = "Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day."
+
+
 @router.get("/z_report")
 def z_report(date_from: date | None = None, date_to: date | None = None,
              _: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -281,16 +309,22 @@ def z_report(date_from: date | None = None, date_to: date | None = None,
     other = [{"item": "Voided sales", "count": voids["count"], "value": voids["value"]},
              {"item": "Discounts given", "count": None, "value": sum(r["discounts"] for r in pay)},
              {"item": "Tax included in sales", "count": None, "value": sum(r["tax"] for r in pay)}]
+    fz = q(db, f"""SELECT COALESCE(NULLIF(d.payment, ''), '(not set)') AS method, COUNT(*) AS sales, SUM(d.total) AS total
+                   FROM {_falcon_docs(db, f, t)} d GROUP BY 1 ORDER BY total DESC""", **_falcon_params(f, t))
+    fr = q(db, f"SELECT COUNT(*) AS n, COALESCE(SUM(d.total), 0) AS total FROM {_falcon_docs(db, f, t, 'sale_return')} d", **_falcon_params(f, t))[0]
+    if fr["n"]:
+        fz.append({"method": "Falcon sale returns", "sales": fr["n"], "total": -fr["total"]})
     period = str(f) if f == t else f"{f} to {t}"
+    falcon_tables = [table("Falcon sales (old system)", [col("method", "Payment"), col("sales", "Invoices", "int"), col("total", "Total", "money")],
+                           fz, sum_of(fz, "sales", "total"))] if fz else []
     return {"title": f"{REPORTS['z_report']}: {period}", "tables": [
         table("By payment method", [col("method", "Payment"), col("sales", "Sales", "int"), col("total", "Total", "money"),
               col("discounts", "Discounts", "money"), col("tax", "Tax included", "money")], pay,
               sum_of(pay, "sales", "total", "discounts", "tax")),
         table("Voids, discounts and tax", [col("item", "Item"), col("count", "Count", "int"), col("value", "Value", "money")], other),
         table("By cashier", [col("cashier", "Cashier"), col("sales", "Sales", "int"), col("total", "Total", "money"),
-              col("cash", "Of which cash", "money")], cashiers, sum_of(cashiers, "sales", "total", "cash"))],
-        "notes": ["Sale returns are not in the app yet, so they are not shown. Insurance and wallet payments are not "
-                  "available as payment methods yet."]}
+              col("cash", "Of which cash", "money")], cashiers, sum_of(cashiers, "sales", "total", "cash"))] + falcon_tables,
+        "notes": ["Insurance and wallet payments are not available as payment methods yet."] + ([FALCON_NOTE] if falcon_tables else [])}
 
 
 def _margin_rows(db, p, group):
@@ -330,7 +364,8 @@ def margin(date_from: date | None = None, date_to: date | None = None,
         table("Prescription vs over the counter", [col("name", "Type")] + money, rx, tot(rx)),
         table("By category", [col("name", "Category"), col("qty", "Qty", "int")] + money, cats, tot(cats)),
         table("By item", [col("name", "Item"), col("category", "Category"), col("qty", "Qty", "int")] + money, items, tot(items))],
-        "notes": ["Cost is the batch cost of the exact stock sold (bonus goods lower it). Mark prescription-only items and set "
+        "notes": ["Falcon sales are not included here: Falcon's history has no cost per line, so no margin can be worked out. "
+                  "Cost is the batch cost of the exact stock sold (bonus goods lower it). Mark prescription-only items and set "
                   "categories (for example Rx, OTC, Cosmetics, Supplements) on the Products screen for a useful split."]}
 
 
@@ -339,12 +374,23 @@ def top_sellers(date_from: date | None = None, date_to: date | None = None, limi
                 _: User = Depends(current_user), db: Session = Depends(get_db)):
     f, t, p = rng(date_from, date_to)
     rows = _margin_rows(db, p, "item")
-    cols = [col("rank", "#", "int"), col("name", "Item"), col("qty", "Qty", "int"), col("sales", "Sales (incl. tax)", "money"),
-            col("profit", "Gross profit", "money"), col("margin_pct", "Margin %", "pct")]
-    by_rev = [{**r, "rank": i + 1} for i, r in enumerate(sorted(rows, key=lambda r: -r["sales"])[:limit])]
+    merged = {r["name"]: {**r, "falcon_qty": 0, "falcon_sales": 0} for r in rows}
+    for fr in _falcon_items(db, f, t):
+        m = merged.setdefault(fr["name"], {"name": fr["name"], "qty": 0, "sales": 0, "profit": None, "margin_pct": None,
+                                           "falcon_qty": 0, "falcon_sales": 0})
+        m["falcon_qty"] += round(fr["qty"] or 0); m["falcon_sales"] += fr["sales"] or 0
+    for m in merged.values():
+        m["total_qty"] = (m["qty"] or 0) + m["falcon_qty"]; m["total_sales"] = (m["sales"] or 0) + m["falcon_sales"]
+    cols = [col("rank", "#", "int"), col("name", "Item"), col("total_qty", "Qty", "int"), col("total_sales", "Sales (incl. tax)", "money"),
+            col("falcon_sales", "Of which Falcon", "money"), col("profit", "Gross profit (this app)", "money"), col("margin_pct", "Margin %", "pct")]
+    by_rev = [{**r, "rank": i + 1} for i, r in enumerate(sorted(merged.values(), key=lambda r: -r["total_sales"])[:limit])]
     by_profit = [{**r, "rank": i + 1} for i, r in enumerate(sorted(rows, key=lambda r: -r["profit"])[:limit])]
+    pcols = [col("rank", "#", "int"), col("name", "Item"), col("qty", "Qty", "int"), col("sales", "Sales (incl. tax)", "money"),
+             col("profit", "Gross profit", "money"), col("margin_pct", "Margin %", "pct")]
     return {"title": f"{REPORTS['top_sellers']}: {f} to {t}", "tables": [
-        table(f"Top {limit} by sales", cols, by_rev), table(f"Top {limit} by gross profit", cols, by_profit)], "notes": []}
+        table(f"Top {limit} by sales", cols, by_rev), table(f"Top {limit} by gross profit", pcols, by_profit)],
+        "notes": ["Top by sales includes Falcon sales (net of Falcon returns) for the same dates. " + FALCON_NOTE,
+                  "Gross profit counts sales made in this app only: Falcon's history has no cost per line."]}
 
 
 @router.get("/sales_by_time")
@@ -362,13 +408,31 @@ def sales_by_time(date_from: date | None = None, date_to: date | None = None,
     for r in days:
         r["weekday"] = WEEKDAYS[r["d"]]
         r["per_day"] = r["total"] // r["n_days"] if r["n_days"] else 0
+    fp = _falcon_params(f, t)
+    fh = {r["h"]: r for r in q(db, f"""SELECT CAST(strftime('%H', d.doc_time) AS INTEGER) AS h, COUNT(*) AS n, SUM(d.total) AS total
+                                      FROM {_falcon_docs(db, f, t)} d WHERE d.doc_time IS NOT NULL GROUP BY 1""", **fp)}
+    fd = {r["d"]: r for r in q(db, f"""SELECT CAST(strftime('%w', d.doc_date) AS INTEGER) AS d, COUNT(*) AS n, SUM(d.total) AS total
+                                      FROM {_falcon_docs(db, f, t)} d GROUP BY 1""", **fp)}
+    for h, r in fh.items():
+        if not any(x["h"] == h for x in hours):
+            hours.append({"h": h, "hour": f"{h:02d}:00–{h:02d}:59", "sales": 0, "total": 0, "avg": 0})
+    for d, r in fd.items():
+        if not any(x["d"] == d for x in days):
+            days.append({"d": d, "weekday": WEEKDAYS[d], "sales": 0, "total": 0, "n_days": 0, "per_day": 0})
+    for r in hours:
+        r["falcon_sales"] = fh.get(r["h"], {}).get("n", 0); r["falcon_total"] = fh.get(r["h"], {}).get("total", 0)
+    for r in days:
+        r["falcon_sales"] = fd.get(r["d"], {}).get("n", 0); r["falcon_total"] = fd.get(r["d"], {}).get("total", 0)
+    hours.sort(key=lambda r: r["h"])
     days.sort(key=lambda r: (r["d"] - 6) % 7)  # Saturday first
     return {"title": f"{REPORTS['sales_by_time']}: {f} to {t}", "tables": [
         table("By hour of day", [col("hour", "Hour"), col("sales", "Sales", "int"), col("total", "Total", "money"),
-              col("avg", "Average sale", "money")], hours, sum_of(hours, "sales", "total")),
+              col("avg", "Average sale", "money"), col("falcon_sales", "Falcon sales", "int"), col("falcon_total", "Falcon total", "money")],
+              hours, sum_of(hours, "sales", "total", "falcon_sales", "falcon_total")),
         table("By weekday", [col("weekday", "Day"), col("n_days", "Days with sales", "int"), col("sales", "Sales", "int"),
-              col("total", "Total", "money"), col("per_day", "Average per day", "money")], days, sum_of(days, "sales", "total"))],
-        "notes": []}
+              col("total", "Total", "money"), col("per_day", "Average per day", "money"), col("falcon_sales", "Falcon sales", "int"),
+              col("falcon_total", "Falcon total", "money")], days, sum_of(days, "sales", "total", "falcon_sales", "falcon_total"))],
+        "notes": ["Falcon columns: invoices from the old system for the same dates (by the time Falcon recorded). " + FALCON_NOTE]}
 
 
 @router.get("/by_cashier")
@@ -382,6 +446,10 @@ def by_cashier(date_from: date | None = None, date_to: date | None = None,
                      SUM(CASE WHEN s.status = 'void' THEN 1 ELSE 0 END) AS voids,
                      SUM(CASE WHEN s.status = 'void' THEN s.total_fils ELSE 0 END) AS void_value
                      FROM sales s JOIN users u ON u.id = s.user_id WHERE {SALES_WHERE} GROUP BY u.id ORDER BY total DESC""", **p)
+    for r in q(db, f"""SELECT COALESCE(NULLIF(d.user_code, ''), '?') AS code, COUNT(*) AS sales, SUM(d.total) AS total
+                       FROM {_falcon_docs(db, f, t)} d GROUP BY 1 ORDER BY total DESC""", **_falcon_params(f, t)):
+        rows.append({"cashier": f"Falcon user {r['code']}", "role": "Falcon", "sales": r["sales"], "total": r["total"],
+                     "discounts": 0, "voids": 0, "void_value": 0})
     for r in rows:
         r["avg"] = r["total"] // r["sales"] if r["sales"] else 0
     return {"title": f"{REPORTS['by_cashier']}: {f} to {t}", "tables": [table("By cashier", [
@@ -389,7 +457,8 @@ def by_cashier(date_from: date | None = None, date_to: date | None = None,
         col("avg", "Average sale", "money"), col("discounts", "Discounts given", "money"),
         col("voids", "Voided sales", "int"), col("void_value", "Voided value", "money")],
         rows, sum_of(rows, "sales", "total", "discounts", "voids", "void_value"))],
-        "notes": ["Voided sales are counted against the cashier who made the sale; only an admin can void."]}
+        "notes": ["Voided sales are counted against the cashier who made the sale; only an admin can void.",
+                  "Rows marked Falcon are invoices from the old system for the same dates, by Falcon user number. " + FALCON_NOTE]}
 
 
 # ---------------- purchasing ----------------

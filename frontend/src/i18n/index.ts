@@ -65,6 +65,7 @@ const rules: Rule[] = [
   [/^Falcon (Sales Voucher|Purchase Voucher|Return Sales Voucher|Return Purchase Voucher|IN VOUCHER|OUT VOUCHER)$/, m => `فالكون - ${tr(m[1])}`],
   [/^latest (\d+) of (\d+) lines$/, m => `آخر ${m[1]} من ${m[2]} سطر`],
   [/^(\d+) lines$/, m => `${m[1]} سطر`],
+  [/^Falcon user (.+)$/, m => `مستخدم فالكون ${m[1]}`],
   [/^Line (\d+): (.*)$/s, m => `السطر ${m[1]}: ${tr(m[2])}`],
   [/^Not enough stock of (.+?)( with expiry ([\d/]+))?: (\S+) (\S+) (in stock|left that is not expired), (\S+) needed$/s,
     m => `لا يوجد مخزون كافٍ من ${m[1]}${m[3] ? ` بتاريخ انتهاء ${m[3]}` : ''}: المتوفر ${m[4]} ${units(m[5])}، والمطلوب ${m[7]}`],

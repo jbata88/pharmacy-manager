@@ -1,5 +1,5 @@
 """Falcon-style inquiry screens and price-range search."""
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from conftest import login
 from test_core import buy, sell
@@ -227,3 +227,25 @@ def test_falcon_history_in_transactions_and_item_inquiry(client, admin, setup):
     assert client.get(f"/api/inquiry/transactions?kind=sale&date_from={d}&date_to={date.today()}", headers=admin).json()[0]["no"] == "77"
     ii = client.get(f"/api/inquiry/item/{setup['product']['id']}", headers=admin).json()
     assert ii["falcon_count"] == 3 and len(ii["falcon_history"]) == 3
+
+
+def test_reports_include_falcon_sales(client, admin, setup):
+    from app.db import SessionLocal
+    from app.models import LegacyHistory
+    d = date.today() - timedelta(days=2)
+    with SessionLocal() as db:
+        db.add(LegacyHistory(kind="sale", doc_no="9", doc_date=d, doc_time=datetime.combine(d, time(10, 30)), product_id=setup["product"]["id"],
+                             qty=2, unit_price_fils=1500, line_total_fils=3000, payment="Cash", user_code="7"))
+        db.add(LegacyHistory(kind="sale_return", doc_no="3", doc_date=d, product_id=setup["product"]["id"], qty=1, line_total_fils=1500))
+        db.commit()
+    stock_before = client.get("/api/reports/valuation", headers=admin).json()
+    top = client.get("/api/reports/top_sellers", headers=admin).json()["tables"][0]["rows"]
+    assert top and top[0]["falcon_sales"] == 1500 and top[0]["total_sales"] == 1500
+    z = client.get(f"/api/reports/z_report?date_from={d}&date_to={d}", headers=admin).json()
+    fz = next(t for t in z["tables"] if t["title"].startswith("Falcon"))
+    assert fz["totals"]["total"] == 1500
+    bt = client.get("/api/reports/sales_by_time", headers=admin).json()["tables"]
+    assert bt[0]["totals"]["falcon_total"] == 3000 and bt[1]["totals"]["falcon_sales"] == 1
+    bc = client.get("/api/reports/by_cashier", headers=admin).json()["tables"][0]["rows"]
+    assert any(r["cashier"] == "Falcon user 7" and r["total"] == 3000 for r in bc)
+    assert client.get("/api/reports/valuation", headers=admin).json() == stock_before

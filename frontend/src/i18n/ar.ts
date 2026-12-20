@@ -1,6 +1,21 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day.": "صفوف فالكون من سجل النظام القديم (للقراءة فقط). لا تغيّر المخزون ولا مجاميع اليوم ولا إغلاق اليوم.",
+"Insurance and wallet payments are not available as payment methods yet.": "الدفع بالتأمين والمحفظة غير متاح بعد.",
+"Top by sales includes Falcon sales (net of Falcon returns) for the same dates. Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day.": "الأعلى مبيعاً يشمل مبيعات فالكون (بعد خصم مرتجعاتها) لنفس التواريخ. صفوف فالكون من سجل النظام القديم (للقراءة فقط). لا تغيّر المخزون ولا مجاميع اليوم ولا إغلاق اليوم.",
+"Gross profit counts sales made in this app only: Falcon's history has no cost per line.": "إجمالي الربح يحسب مبيعات هذا البرنامج فقط: سجل فالكون لا يحتوي على كلفة لكل سطر.",
+"Falcon columns: invoices from the old system for the same dates (by the time Falcon recorded). Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day.": "أعمدة فالكون: فواتير النظام القديم لنفس التواريخ (حسب الوقت المسجل في فالكون). صفوف فالكون من سجل النظام القديم (للقراءة فقط). لا تغيّر المخزون ولا مجاميع اليوم ولا إغلاق اليوم.",
+"Rows marked Falcon are invoices from the old system for the same dates, by Falcon user number. Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day.": "الصفوف المعلّمة فالكون هي فواتير النظام القديم لنفس التواريخ، حسب رقم مستخدم فالكون. صفوف فالكون من سجل النظام القديم (للقراءة فقط). لا تغيّر المخزون ولا مجاميع اليوم ولا إغلاق اليوم.",
+"Falcon sales are not included here: Falcon's history has no cost per line, so no margin can be worked out. Cost is the batch cost of the exact stock sold (bonus goods lower it). Mark prescription-only items and set categories (for example Rx, OTC, Cosmetics, Supplements) on the Products screen for a useful split.": "مبيعات فالكون غير مشمولة هنا: سجل فالكون لا يحتوي على كلفة لكل سطر، فلا يمكن حساب الهامش. الكلفة هي كلفة التشغيلة للمخزون المباع فعلاً (البونص يخفضها). حدد الأصناف التي تحتاج وصفة والفئات (مثلاً وصفة، بدون وصفة، تجميل، مكملات) في شاشة الأصناف لتقسيم مفيد.",
+"Of which Falcon": "منها فالكون",
+"Gross profit (this app)": "إجمالي الربح (هذا البرنامج)",
+"Falcon sales": "مبيعات فالكون",
+"Falcon total": "مجموع فالكون",
+"Falcon sales (old system)": "مبيعات فالكون (النظام القديم)",
+"Falcon sale returns": "مرتجعات مبيعات فالكون",
+"(not set)": "(غير محدد)",
+"Falcon": "فالكون",
 "O. Cost": "الكلفة",
 "O. Retail": "سعر البيع",
 "dosage": "الجرعة",
