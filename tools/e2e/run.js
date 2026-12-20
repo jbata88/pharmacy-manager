@@ -397,7 +397,7 @@ const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) re
     expect(JSON.stringify(after) !== JSON.stringify(before), 'no new sale')
     await pg.evaluate(() => { window.__noAutoYes = false })
   })
-  await step('Keyboard', 'F4 deletes the line you are on; F6 opens Item Inquiry for it', async () => {
+  await step('Keyboard', 'F4 deletes the line you are on; F6 opens Item Inquiry for it in a popup; Esc / Close goes back to the sale as typed', async () => {
     await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
     await go(pg, '/sale'); await scanCode(pg, 'P', 1); await scanCode(pg, 'V', 1)
     expect(await pg.locator('table.fgrid tr.line').count() === 2, 'two lines')
@@ -405,9 +405,15 @@ const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) re
     const names = await pg.locator('table.fgrid tr.line').allInnerTexts()
     expect(names.length === 1 && names[0].includes('VOLTFAST'), 'F4 did not delete the Panadol line: ' + names.join(' | '))
     await pg.locator('table.fgrid tr.line').first().locator('input').first().focus(); await pg.keyboard.press('F6'); await pg.waitForTimeout(1200)
-    expect(pg.url().includes('/item-inquiry?pid='), 'F6 url ' + pg.url())
-    expect((await pg.locator('.f-details').innerText()).includes('VOLTFAST'), 'Item Inquiry not on the item')
-    await go(pg, '/sale'); await pg.locator('table.fgrid tr.line').first().locator('input').first().focus(); await pg.keyboard.press('F4'); await pg.waitForTimeout(300)
+    expect(pg.url().endsWith('/sale') && await pg.locator('.inq-pop').count() === 1, 'F6 popup not open: ' + pg.url())
+    expect((await pg.locator('.inq-pop .f-details').innerText()).includes('VOLTFAST'), 'Item Inquiry not on the item')
+    await shot(pg, 'en', 'item-inquiry-popup')
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300)
+    expect(await pg.locator('.inq-pop').count() === 0 && await pg.locator('table.fgrid tr.line').count() === 1, 'Esc did not close / sale changed')
+    await pg.locator('table.fgrid tr.line').first().locator('input').first().focus(); await pg.keyboard.press('F6'); await pg.waitForTimeout(800)
+    await pg.click('.inq-close'); await pg.waitForTimeout(300)
+    expect(await pg.locator('.inq-pop').count() === 0 && (await pg.locator('table.fgrid tr.line').first().innerText()).includes('VOLTFAST'), 'Close did not go back to the sale')
+    await pg.locator('table.fgrid tr.line').first().locator('input').first().focus(); await pg.keyboard.press('F4'); await pg.waitForTimeout(300)
     expect(await pg.locator('table.fgrid tr.line').count() === 0, 'line kept')
   })
   await step('Purchases', 'Purchase shows the item\'s Last Cost and fills it into Price; dealers keep Falcon-style numbers', async () => {

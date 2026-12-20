@@ -302,3 +302,9 @@ table.fgrid tr.line:focus-within td { background: #e3eefc; }
 .confirm-q { margin: 18px 18px 14px; font-size: 15px; color: var(--navy); }
 .confirm-btns { display: flex; gap: 10px; justify-content: flex-end; padding: 0 18px 14px; }
 .confirm-btns button { min-width: 80px; }
+
+/* F6: Item Inquiry popup over the current screen */
+.inq-pop { width: min(1250px, 95vw); max-height: 90vh; display: flex; flex-direction: column; background: var(--bg); border: 1px solid #7a8794; border-radius: 3px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.inq-pop-head { display: flex; align-items: center; justify-content: space-between; background: linear-gradient(#3a7bd5, #1f5fbf); color: #fff; font-weight: 700; padding: 5px 8px 5px 14px; }
+.inq-pop-head .inq-close { padding: 3px 10px; font-weight: normal; }
+.inq-pop-body { overflow: auto; padding: 12px 14px; }

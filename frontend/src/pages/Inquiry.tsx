@@ -258,11 +258,11 @@ type II = { product_id: number; item_name: string; item_code: string; unit: stri
   quantities: { expiry_date: string | null; qty: number; retail_fils: number; expired: boolean }[]
   alternatives: { product_id: number; item_name: string; on_hand: number; cost_fils: number; retail_fils: number; sales: number }[]
   info: { dosage: string; precautions: string; interactions: string; remarks: string } }
-export function ItemInquiry() {
-  const [sp] = useSearchParams()  // F6 on a line opens this screen with ?pid=
-  const [id, setId] = useState(+(sp.get('pid') ?? 0) || 0); const [only, setOnly] = useState(false); const [data, setData] = useState<II | null>(null)
+export function ItemInquiry({ pid }: { pid?: number } = {}) {
+  const [sp] = useSearchParams()  // the screen can be opened with ?pid=; the F6 popup passes pid
+  const [id, setId] = useState(pid ?? (+(sp.get('pid') ?? 0) || 0)); const [only, setOnly] = useState(false); const [data, setData] = useState<II | null>(null)
   const [pMin, setPMin] = useState(''); const [pMax, setPMax] = useState(''); const [found, setFound] = useState<Product[] | null>(null); const [err, setErr] = useState('')
-  useEffect(() => { const q = +(sp.get('pid') ?? 0); if (q) setId(q) }, [sp])
+  useEffect(() => { const q = +(sp.get('pid') ?? 0); if (q && pid === undefined) setId(q) }, [sp, pid])
   useEffect(() => { if (id) api<II>(`/inquiry/item/${id}?only_with_qty=${only}`).then(setData) }, [id, only])
   const byPrice = async () => {
     setErr('')

@@ -1,7 +1,7 @@
 import OrderPrep from './pages/OrderPrep'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
 import { LangSwitch } from './components/LangSwitch'
 import Login from './pages/Login'
@@ -48,12 +48,14 @@ export default function App() {
     try { await api('/shutdown', { method: 'POST' }) } catch { /* the server may stop before answering */ }
     setStopped(true)
   }
-  const navigate = useNavigate()
+  const [inquiry, setInquiry] = useState<number | null>(null)  // F6 popup: product id, 0 = no item yet
+  const inqBack = useRef<HTMLElement | null>(null)
+  const closeInquiry = () => { setInquiry(null); window.setTimeout(() => { if (inqBack.current?.isConnected) inqBack.current.focus() }, 0) }
   useEffect(() => {
     // F4 deletes the line you are on (its button marked data-f4); F6 opens Item Inquiry for that line's item.
     const h = (e: KeyboardEvent) => {
       if (e.key !== 'F4' && e.key !== 'F6') return
-      if (document.querySelector('.modal')) return
+      if (document.querySelector('.modal, .inq-pop')) return
       e.preventDefault()
       const active = document.activeElement as HTMLElement | null
       const row = active?.closest('tr')
@@ -68,17 +70,20 @@ export default function App() {
           box?.focus()
         }, 0)
       } else {
+        // Item Inquiry opens in a popup over the screen; closing it leaves everything as typed
         const pid = active?.closest<HTMLElement>('[data-pid]')?.dataset.pid
-        navigate(pid ? `/item-inquiry?pid=${pid}` : '/item-inquiry')
+        inqBack.current = active
+        setInquiry(pid ? +pid : 0)
       }
     }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
-  }, [navigate])
+  }, [])
   useEffect(() => {
     // F2 saves on every screen: it presses the screen's Save button (marked data-f2), if it is enabled.
     const h = (e: KeyboardEvent) => {
       if (e.key !== 'F2') return
       e.preventDefault()
+      if (document.querySelector('.inq-pop')) return  // nothing to save in the Item Inquiry popup
       const visible = (b: HTMLButtonElement) => b.offsetParent !== null
       const active = document.activeElement as HTMLElement | null
       const scope = active?.closest('form, .card, .modal')
@@ -149,6 +154,7 @@ export default function App() {
           <Route path="/password" element={<ChangePassword />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        {inquiry !== null && <InquiryPopup pid={inquiry} onClose={closeInquiry} />}
         <StatusBar user={user.full_name || user.username} />
       </main>
     </div>
@@ -163,4 +169,17 @@ function StatusBar({ user }: { user: string }) {
   const p = (n: number) => String(n).padStart(2, '0')
   const d = `${p(now.getDate())}/${p(now.getMonth() + 1)}/${now.getFullYear()}`
   return <div className="statusbar no-print"><span>Pharmacy Manager</span><span>{`Current Working Date is ${d}`}</span><span className="num">{`${p(now.getHours())}:${p(now.getMinutes())}`}</span><span>{user}</span></div>
+}
+
+function InquiryPopup({ pid, onClose }: { pid: number; onClose: () => void }) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose() } }
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
+  }, [onClose])
+  return <div className="modal-bg" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="inq-pop" role="dialog" aria-modal="true">
+      <div className="inq-pop-head"><span>Item Inquiry</span><button className="inq-close" onClick={onClose} title="Close (Esc)">Close <kbd>Esc</kbd></button></div>
+      <div className="inq-pop-body"><ItemInquiry pid={pid || undefined} /></div>
+    </div>
+  </div>
 }
