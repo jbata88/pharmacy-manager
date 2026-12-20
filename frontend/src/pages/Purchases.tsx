@@ -81,7 +81,7 @@ export default function Purchases() {
         <ModeRadio mode={mode} onChange={setMode} extra={admin && <button type="button" className="new-btn small-btn" onClick={() => setCreating('')}>+ New item</button>} />
       </div>
       {creating !== null && <QuickProduct initialName={creating} onCreated={p => { const c = creating ?? undefined; setCreating(null); add(p, c) }} onCancel={() => { setCreating(null); codeRef.current?.focus() }} />}
-      <table className="fgrid" ref={table} onKeyDown={e => gridEnter(e, codeRef)}>
+      <table className="fgrid purchase-grid" ref={table} onKeyDown={e => gridEnter(e, codeRef)}>
         <thead><tr><th className="w-code">Item Code</th><th>Item Name</th><th className="w-unit">Unit</th><th className="w-qty">Qty</th><th className="w-qty">Bonus</th>
           <th className="w-exp">Expiry</th><th className="w-batch">Batch</th><th className="w-money">Last Cost</th><th className="w-money">Price</th><th className="w-money">Disc</th><th className="w-money">Retail</th><th className="w-money">Total</th><th className="w-x" /></tr></thead>
         <tbody>

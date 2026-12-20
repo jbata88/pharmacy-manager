@@ -308,3 +308,13 @@ table.fgrid tr.line:focus-within td { background: #e3eefc; }
 .inq-pop-head { display: flex; align-items: center; justify-content: space-between; background: linear-gradient(#3a7bd5, #1f5fbf); color: #fff; font-weight: 700; padding: 5px 8px 5px 14px; }
 .inq-pop-head .inq-close { padding: 3px 10px; font-weight: normal; }
 .inq-pop-body { overflow: auto; padding: 12px 14px; }
+
+/* Purchase: 13 columns; keep the fixed ones narrow so Item Name gets the room */
+table.fgrid.purchase-grid .w-code { width: 112px; } table.fgrid.purchase-grid .w-unit { width: 76px; }
+table.fgrid.purchase-grid .w-qty { width: 54px; } table.fgrid.purchase-grid .w-exp { width: 100px; }
+table.fgrid.purchase-grid .w-batch { width: 80px; } table.fgrid.purchase-grid .w-money { width: 76px; }
+table.fgrid.purchase-grid .w-x { width: 24px; }
+table.fgrid.purchase-grid th { padding: 5px 3px; font-size: 12.5px; }
+table.fgrid.purchase-grid th:nth-child(2) { min-width: 280px; }
+table.fgrid.purchase-grid td:nth-child(2) { min-width: 280px; white-space: normal; }
+table.fgrid.purchase-grid td:first-child { font-size: 11px; word-break: break-all; }
