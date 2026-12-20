@@ -134,6 +134,8 @@ def test_import(client, tmp_path):
         assert pan.source == "falcon" and pan.tax_rate_bp == 400 and pan.units[0].sell_price_fils == 1500
         assert {b.code for b in pan.barcodes} == {"6291100000011", "040010"}  # short Falcon code too
         assert pan.generic_name == "PARACETAMOL" and pan.reorder_level == 2
+        assert pan.cost_price_fils == 1140  # Falcon's last purchase cost, not its average cost
+        assert prods["falcon:6221035404005"].cost_price_fils == 1000
         coli = prods["falcon:6221035404005"]
         assert {b.code for b in coli.barcodes} == {"6221035404005", "021007", "6251151000461"}
         assert prods["falcon:5000000000001"].units[0].sell_price_fils == 0  # barcode typed as price
@@ -212,3 +214,19 @@ def test_go_live_command(tmp_path):
     db.close()
     r = subprocess.run(cmd, env=env, capture_output=True, text=True, cwd=os.path.dirname(os.path.dirname(__file__)))
     assert r.returncode == 2 and "already loaded" in r.stdout
+
+
+def test_fill_costs_only_fills_empty(client, tmp_path):
+    from app.db import SessionLocal
+    from app.falcon.importer import fill_costs
+    with Dump(make_dump(tmp_path / "b.dmp")) as d, SessionLocal() as db:
+        run(db, d, history=False, log=lambda *_: None)
+        prods = {p.legacy_id: p for p in db.scalars(select(Product))}
+        prods["falcon:6291100000011"].cost_price_fils = 0
+        prods["falcon:6221035404005"].cost_price_fils = 777  # typed in by hand: kept
+        db.commit()
+        res = fill_costs(db, d)
+        db.commit()
+        assert res["filled"] == 1
+        assert prods["falcon:6291100000011"].cost_price_fils == 1140
+        assert prods["falcon:6221035404005"].cost_price_fils == 777
