@@ -66,6 +66,8 @@ const rules: Rule[] = [
   [/^latest (\d+) of (\d+) lines$/, m => `آخر ${m[1]} من ${m[2]} سطر`],
   [/^(\d+) lines$/, m => `${m[1]} سطر`],
   [/^Falcon user (.+)$/, m => `مستخدم فالكون ${m[1]}`],
+  [/^Falcon profit is ESTIMATED: each Falcon sale is costed at the item's last Falcon purchase price before the sale \(before tax, bonus lowers it\); (\d+) lines used the item's current cost because it had no earlier Falcon purchase; (\d+) lines had no cost at all and are left out\.$/,
+    m => `ربح فالكون تقديري: كل بيع في فالكون محسوب بآخر سعر شراء للصنف في فالكون قبل البيع (قبل الضريبة، والبونص يخفضه)؛ ${m[1]} سطراً استخدمت الكلفة الحالية للصنف لعدم وجود شراء سابق في فالكون؛ ${m[2]} سطراً بلا كلفة ولم تُحسب.`],
   [/^Line (\d+): (.*)$/s, m => `السطر ${m[1]}: ${tr(m[2])}`],
   [/^Not enough stock of (.+?)( with expiry ([\d/]+))?: (\S+) (\S+) (in stock|left that is not expired), (\S+) needed$/s,
     m => `لا يوجد مخزون كافٍ من ${m[1]}${m[3] ? ` بتاريخ انتهاء ${m[3]}` : ''}: المتوفر ${m[4]} ${units(m[5])}، والمطلوب ${m[7]}`],

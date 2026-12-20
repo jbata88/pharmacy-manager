@@ -249,3 +249,25 @@ def test_reports_include_falcon_sales(client, admin, setup):
     bc = client.get("/api/reports/by_cashier", headers=admin).json()["tables"][0]["rows"]
     assert any(r["cashier"] == "Falcon user 7" and r["total"] == 3000 for r in bc)
     assert client.get("/api/reports/valuation", headers=admin).json() == stock_before
+
+
+
+def test_falcon_profit_estimated_from_last_falcon_purchase(client, admin, setup):
+    from app.db import SessionLocal
+    from app.models import LegacyHistory
+    d = date.today() - timedelta(days=2)
+    pid = setup["product"]["id"]
+    with SessionLocal() as db:
+        # bought 10 + 2 bonus for 12.000 (+ 0.0 tax) before the sale -> 1.000 per box
+        db.add(LegacyHistory(kind="purchase", doc_no="P1", doc_date=d - timedelta(days=10), product_id=pid, qty=10, bonus_qty=2,
+                             unit_price_fils=1200, line_total_fils=12000, tax_fils=0))
+        db.add(LegacyHistory(kind="sale", doc_no="9", doc_date=d, product_id=pid, qty=2, line_total_fils=3000, tax_fils=0))
+        db.add(LegacyHistory(kind="sale", doc_no="10", doc_date=d, product_id=None, item_name="UNKNOWN", qty=1, line_total_fils=500))
+        db.commit()
+    m = client.get("/api/reports/margin", headers=admin).json()
+    items = m["tables"][2]["rows"]
+    it = next(r for r in items if r["falcon_profit"])
+    assert it["cost"] == 2000 and it["profit"] == 1000 and it["falcon_profit"] == 1000
+    assert "1 lines had no cost" in m["notes"][0]
+    top = client.get("/api/reports/top_sellers", headers=admin).json()["tables"][1]["rows"]
+    assert top[0]["falcon_profit"] == 1000

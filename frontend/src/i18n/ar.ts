@@ -1,6 +1,8 @@
 // Arabic translations, keyed by the English text shown on screen (spaces collapsed).
 // Item names and other data are never in this list, so they stay as typed.
 const ar: Record<string, string> = {
+"Of which Falcon (estimated)": "منها فالكون (تقديري)",
+"Top sellers include Falcon sales (net of Falcon returns) for the same dates. Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day.": "الأكثر مبيعاً يشمل مبيعات فالكون (بعد خصم مرتجعاتها) لنفس التواريخ. صفوف فالكون من سجل النظام القديم (للقراءة فقط). لا تغيّر المخزون ولا مجاميع اليوم ولا إغلاق اليوم.",
 "Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day.": "صفوف فالكون من سجل النظام القديم (للقراءة فقط). لا تغيّر المخزون ولا مجاميع اليوم ولا إغلاق اليوم.",
 "Insurance and wallet payments are not available as payment methods yet.": "الدفع بالتأمين والمحفظة غير متاح بعد.",
 "Top by sales includes Falcon sales (net of Falcon returns) for the same dates. Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day.": "الأعلى مبيعاً يشمل مبيعات فالكون (بعد خصم مرتجعاتها) لنفس التواريخ. صفوف فالكون من سجل النظام القديم (للقراءة فقط). لا تغيّر المخزون ولا مجاميع اليوم ولا إغلاق اليوم.",

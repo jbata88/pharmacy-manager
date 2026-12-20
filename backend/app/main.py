@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+from sqlalchemy import text, select
 
 from .backup import Scheduler
 from .db import Base, SessionLocal, add_missing_columns, engine
@@ -32,6 +32,7 @@ def init_db() -> None:
                 if parse(b.code) and len(b.code.strip()) > 16:
                     b.kind = "qr"
         db.commit()
+        db.execute(text('CREATE INDEX IF NOT EXISTS ix_legacy_product_kind_date ON legacy_history (product_id, kind, doc_date)'))
         from .stock import backfill_supplier_codes
         backfill_supplier_codes(db)
         db.commit()

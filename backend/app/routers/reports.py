@@ -41,7 +41,7 @@ def q(db: Session, sql: str, **params) -> list[dict]:
 
 
 def sum_of(rows, *keys):
-    return {k: sum(r[k] or 0 for r in rows) for k in keys}
+    return {k: sum(r.get(k) or 0 for r in rows) for k in keys}
 
 
 def pct(part, whole):
@@ -284,6 +284,61 @@ def _falcon_docs(db, f, t, kind="sale") -> str:
                WHERE lh.kind = '{kind}' AND lh.doc_date BETWEEN :ff AND :ft GROUP BY lh.doc_no, lh.doc_date)"""
 
 
+def _falcon_margin_lines(db, f, t) -> tuple[list[dict], int, int]:
+    """Falcon sale lines (minus returns) with an ESTIMATED cost: the item's last Falcon purchase before the
+    sale date, pre-tax, with bonus lowering it (purchase net before tax / (qty + bonus)). If the item was never
+    bought in Falcon before that date, the item's current cost (last cost per box) is used.
+    Returns (lines with a cost, lines without any cost, lines that used the fallback)."""
+    rows = q(db, """SELECT lh.kind, lh.product_id, lh.qty, lh.line_total_fils AS total, lh.tax_fils AS tax,
+                   COALESCE(p.name, NULLIF(lh.item_name, ''), lh.item_code) AS name,
+                   COALESCE(NULLIF(p.category, ''), '(no category)') AS category, COALESCE(p.prescription_only, 0) AS rx,
+                   COALESCE(u.factor, 1) AS factor,
+                   (SELECT 1.0 * (b.line_total_fils - b.tax_fils) / (b.qty + b.bonus_qty) FROM legacy_history b
+                    WHERE b.product_id = lh.product_id AND b.kind = 'purchase' AND b.doc_date <= lh.doc_date AND b.qty > 0
+                    ORDER BY b.doc_date DESC, b.id DESC LIMIT 1) AS box_cost
+                   FROM legacy_history lh LEFT JOIN products p ON p.id = lh.product_id
+                   LEFT JOIN (SELECT product_id, MAX(factor) AS factor FROM product_units GROUP BY product_id) u ON u.product_id = lh.product_id
+                   WHERE lh.kind IN ('sale', 'sale_return') AND lh.doc_date BETWEEN :ff AND :ft""", **_falcon_params(f, t))
+    from ..stock import last_costs
+    fallback = last_costs(db, list({r["product_id"] for r in rows if r["product_id"] and r["box_cost"] is None}))
+    out, missing, used_fallback = [], 0, 0
+    for r in rows:
+        box_cost = r["box_cost"]
+        if box_cost is None and r["product_id"] and fallback.get(r["product_id"]):
+            box_cost = fallback[r["product_id"]] * r["factor"]; used_fallback += 1
+        if box_cost is None:
+            missing += 1
+            continue
+        sign = 1 if r["kind"] == "sale" else -1
+        revenue = r["total"] - r["tax"]
+        cost = round(box_cost * r["qty"])
+        out.append({"name": r["name"], "category": r["category"], "rx": r["rx"], "qty": sign * r["qty"] * r["factor"],
+                    "sales": sign * r["total"], "revenue": sign * revenue, "cost": sign * cost, "profit": sign * (revenue - cost)})
+    return out, missing, used_fallback
+
+
+def _add_falcon(rows: list[dict], lines: list[dict], key: str) -> list[dict]:
+    """Add Falcon lines into margin rows grouped by key (name or category), tracking Falcon's estimated profit."""
+    by = {r["name"]: {**r, "falcon_profit": 0} for r in rows}
+    for ln in lines:
+        k = ln[key]
+        m = by.setdefault(k, {"name": k, "category": ln["category"], "rx": ln["rx"], "qty": 0, "sales": 0, "revenue": 0,
+                              "cost": 0, "profit": 0, "falcon_profit": 0})
+        for c in ("qty", "sales", "revenue", "cost", "profit"):
+            m[c] = (m.get(c) or 0) + ln[c]
+        m["falcon_profit"] += ln["profit"]
+    for m in by.values():
+        m["qty"] = round(m.get("qty") or 0)
+        m["margin_pct"] = pct(m["profit"], m["revenue"])
+    return list(by.values())
+
+
+def _falcon_cost_note(missing: int, fb: int) -> str:
+    return (f"Falcon profit is ESTIMATED: each Falcon sale is costed at the item's last Falcon purchase price before the sale "
+            f"(before tax, bonus lowers it); {fb} lines used the item's current cost because it had no earlier Falcon purchase; "
+            f"{missing} lines had no cost at all and are left out.")
+
+
 FALCON_NOTE = "Falcon rows come from the old system's history (read only). They do not change stock, day totals or Close day."
 
 
@@ -344,27 +399,27 @@ def _margin_rows(db, p, group):
 def margin(date_from: date | None = None, date_to: date | None = None,
            _: User = Depends(current_user), db: Session = Depends(get_db)):
     f, t, p = rng(date_from, date_to)
-    cats = sorted(_margin_rows(db, p, "category"), key=lambda r: -r["profit"])
-    items = sorted(_margin_rows(db, p, "item"), key=lambda r: -r["profit"])
+    fl, missing, fb = _falcon_margin_lines(db, f, t)
+    cats = sorted(_add_falcon(_margin_rows(db, p, "category"), fl, "category"), key=lambda r: -r["profit"])
+    items = sorted(_add_falcon(_margin_rows(db, p, "item"), fl, "name"), key=lambda r: -r["profit"])
     rx = q(db, f"""SELECT CASE WHEN p.prescription_only THEN 'Prescription only' ELSE 'Over the counter' END AS name,
                    SUM(sl.line_total_fils - sl.tax_fils) AS revenue, SUM(sl.cost_fils) AS cost,
                    SUM(sl.line_total_fils - sl.tax_fils - sl.cost_fils) AS profit
                    FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id JOIN products p ON p.id = sl.product_id
                    WHERE s.status = 'completed' AND {SALES_WHERE} GROUP BY 1""", **p)
-    for r in rx:
-        r["margin_pct"] = pct(r["profit"], r["revenue"])
+    rx = _add_falcon(rx, [{**ln, "rxname": "Prescription only" if ln["rx"] else "Over the counter"} for ln in fl], "rxname")
 
     def tot(rows):
-        t_ = sum_of(rows, "qty", "sales", "revenue", "cost", "profit") if rows and "qty" in rows[0] else sum_of(rows, "revenue", "cost", "profit")
+        t_ = sum_of(rows, "qty", "sales", "revenue", "cost", "profit", "falcon_profit") if rows and "qty" in rows[0] else sum_of(rows, "revenue", "cost", "profit", "falcon_profit")
         t_["margin_pct"] = pct(t_["profit"], t_["revenue"])
         return t_
     money = [col("revenue", "Revenue (excl. tax)", "money"), col("cost", "Cost", "money"), col("profit", "Gross profit", "money"),
-             col("margin_pct", "Margin %", "pct")]
+             col("margin_pct", "Margin %", "pct"), col("falcon_profit", "Of which Falcon (estimated)", "money")]
     return {"title": f"{REPORTS['margin']}: {f} to {t}", "tables": [
         table("Prescription vs over the counter", [col("name", "Type")] + money, rx, tot(rx)),
         table("By category", [col("name", "Category"), col("qty", "Qty", "int")] + money, cats, tot(cats)),
         table("By item", [col("name", "Item"), col("category", "Category"), col("qty", "Qty", "int")] + money, items, tot(items))],
-        "notes": ["Falcon sales are not included here: Falcon's history has no cost per line, so no margin can be worked out. "
+        "notes": [_falcon_cost_note(missing, fb), FALCON_NOTE,
                   "Cost is the batch cost of the exact stock sold (bonus goods lower it). Mark prescription-only items and set "
                   "categories (for example Rx, OTC, Cosmetics, Supplements) on the Products screen for a useful split."]}
 
@@ -379,18 +434,24 @@ def top_sellers(date_from: date | None = None, date_to: date | None = None, limi
         m = merged.setdefault(fr["name"], {"name": fr["name"], "qty": 0, "sales": 0, "profit": None, "margin_pct": None,
                                            "falcon_qty": 0, "falcon_sales": 0})
         m["falcon_qty"] += round(fr["qty"] or 0); m["falcon_sales"] += fr["sales"] or 0
+    fl, missing, fb = _falcon_margin_lines(db, f, t)
+    for ln in fl:
+        m = merged[ln["name"]] if ln["name"] in merged else None
+        if m is None:
+            continue
+        m["profit"] = (m["profit"] or 0) + ln["profit"]; m["revenue"] = (m.get("revenue") or 0) + ln["revenue"]
+        m["falcon_profit"] = m.get("falcon_profit", 0) + ln["profit"]
     for m in merged.values():
         m["total_qty"] = (m["qty"] or 0) + m["falcon_qty"]; m["total_sales"] = (m["sales"] or 0) + m["falcon_sales"]
+        m["margin_pct"] = pct(m["profit"] or 0, m.get("revenue") or 0)
     cols = [col("rank", "#", "int"), col("name", "Item"), col("total_qty", "Qty", "int"), col("total_sales", "Sales (incl. tax)", "money"),
-            col("falcon_sales", "Of which Falcon", "money"), col("profit", "Gross profit (this app)", "money"), col("margin_pct", "Margin %", "pct")]
+            col("falcon_sales", "Of which Falcon", "money"), col("profit", "Gross profit", "money"),
+            col("falcon_profit", "Of which Falcon (estimated)", "money"), col("margin_pct", "Margin %", "pct")]
     by_rev = [{**r, "rank": i + 1} for i, r in enumerate(sorted(merged.values(), key=lambda r: -r["total_sales"])[:limit])]
-    by_profit = [{**r, "rank": i + 1} for i, r in enumerate(sorted(rows, key=lambda r: -r["profit"])[:limit])]
-    pcols = [col("rank", "#", "int"), col("name", "Item"), col("qty", "Qty", "int"), col("sales", "Sales (incl. tax)", "money"),
-             col("profit", "Gross profit", "money"), col("margin_pct", "Margin %", "pct")]
+    by_profit = [{**r, "rank": i + 1} for i, r in enumerate(sorted(merged.values(), key=lambda r: -(r["profit"] or 0))[:limit])]
     return {"title": f"{REPORTS['top_sellers']}: {f} to {t}", "tables": [
-        table(f"Top {limit} by sales", cols, by_rev), table(f"Top {limit} by gross profit", pcols, by_profit)],
-        "notes": ["Top by sales includes Falcon sales (net of Falcon returns) for the same dates. " + FALCON_NOTE,
-                  "Gross profit counts sales made in this app only: Falcon's history has no cost per line."]}
+        table(f"Top {limit} by sales", cols, by_rev), table(f"Top {limit} by gross profit", cols, by_profit)],
+        "notes": ["Top sellers include Falcon sales (net of Falcon returns) for the same dates. " + FALCON_NOTE, _falcon_cost_note(missing, fb)]}
 
 
 @router.get("/sales_by_time")
