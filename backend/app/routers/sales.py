@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..days import require_open
+from ..codes import product_ids_for_code
 from ..db import get_db
 from ..models import Barcode, Product, ProductUnit, Sale, SaleLine, User
 from ..schemas import SaleIn, SaleLineOut, SaleOut
@@ -18,7 +19,7 @@ def sale_out(s: Sale, matched: set[int] = frozenset()) -> SaleOut:
     return SaleOut(
         id=s.id, user_name=s.user.full_name or s.user.username, customer_name=s.customer_name,
         total_fils=s.total_fils, discount_fils=s.discount_fils, tax_fils=s.tax_fils,
-        payment_method=s.payment_method, status=s.status, created_at=s.created_at,
+        payment_method=s.payment_method, status=s.status, notes=s.notes or "", created_at=s.created_at,
         lines=[SaleLineOut(id=l.id, product_id=l.product_id, product_name=l.product.name, unit_name=l.unit.name,
                            batch_no=l.batch.batch_no, expiry_date=l.batch.expiry_date, base_qty=l.base_qty,
                            unit_price_fils=l.unit_price_fils, line_total_fils=l.line_total_fils,
@@ -28,7 +29,8 @@ def sale_out(s: Sale, matched: set[int] = frozenset()) -> SaleOut:
 @router.post("", response_model=SaleOut)
 def create_sale(body: SaleIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_open(db)
-    sale = Sale(user_id=user.id, payment_method=body.payment_method, customer_name=body.customer_name.strip())
+    sale = Sale(user_id=user.id, payment_method=body.payment_method, customer_name=body.customer_name.strip(),
+                notes=body.notes.strip())
     db.add(sale)
     db.flush()
     total = discount = tax = 0
@@ -83,7 +85,7 @@ def list_sales(day: date | None = None, date_from: date | None = None, date_to: 
     if q.strip():
         like = f"%{q.strip()}%"
         matching = select(Product.id).where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
-                                                Product.id.in_(select(Barcode.product_id).where(Barcode.code == q.strip()))))
+                                                Product.id.in_(product_ids_for_code(q))))
         stmt = stmt.where(Sale.id.in_(select(SaleLine.sale_id).where(SaleLine.product_id.in_(matching))))
         matched = set(db.scalars(matching).all())
     return [sale_out(s, matched) for s in db.scalars(stmt.order_by(Sale.id.desc()).limit(min(limit, 1000))).all()]
@@ -124,6 +126,9 @@ def void_sale(sale_id: int, admin: User = Depends(admin_user), db: Session = Dep
         raise HTTPException(400, "Sale is already void")
     require_open(db, s.created_at.date())
     require_open(db)
+    from ..models import StockDocLine
+    if db.scalar(select(StockDocLine.id).where(StockDocLine.sale_line_id.in_([l.id for l in s.lines])).limit(1)):
+        raise HTTPException(409, "Items from this sale were returned (Return Sales), so it cannot be voided")
     for l in s.lines:
         move(db, l.batch, l.base_qty, "sale_void", ref_type="sale", ref_id=s.id, user_id=admin.id)
     s.status = "void"

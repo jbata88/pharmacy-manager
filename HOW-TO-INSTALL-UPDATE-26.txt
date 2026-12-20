@@ -1,0 +1,16 @@
+Update 26: Last Inventory without bonus
+(includes updates 7-25)
+=======================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- Sales Profit List: Last Inventory (and Initial Stock) no longer count bonus boxes. Each batch counts
+  its stock minus the bonus it came with, valued at the invoice price before bonus.
+  Example: buy 10 + 2 bonus at 1.000, sell 6, 6 left -> Last Inventory 4.000.

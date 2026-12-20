@@ -1,0 +1,19 @@
+Update 32: Estimated gross profit for Falcon sales
+(includes updates 7-31)
+=================================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new (Other reports)
+- Gross margin and Top sellers now include Falcon sales with an ESTIMATED cost: each Falcon sale line is
+  costed at the item's last Falcon purchase price before the sale date (before tax, bonus lowers it).
+  If the item had no earlier Falcon purchase, the item's current cost is used.
+- A column "Of which Falcon (estimated)" shows Falcon's share of the profit.
+- The note under each report says how many Falcon lines used the current cost and how many had no cost
+  at all (those are left out of the margin).

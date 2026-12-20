@@ -1,0 +1,16 @@
+Update 29: F6 Item Inquiry in a popup window
+(includes updates 7-28)
+============================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- F6 opens Item Inquiry in a window over the screen you are on (Sales, Purchase, Return Sales,
+  Return Purchase, IN/OUT voucher, Orders preparation), for the item of the line you are on.
+  Close (or Esc) takes you back to the screen with everything as you typed it.

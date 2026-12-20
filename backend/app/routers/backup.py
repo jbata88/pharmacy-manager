@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
 from .. import config
-from ..backup import backup_now, safety_copy, wipe_data, get_extra_dir, list_backups, restore_from, snapshot_to_temp, validate_backup
+from ..backup import backup_now, status as backup_status, safety_copy, wipe_data, get_extra_dir, list_backups, restore_from, snapshot_to_temp, validate_backup
 from ..db import SessionLocal, get_db
 from ..models import Setting, User
 from ..security import admin_user, audit, verify_password
@@ -24,12 +24,21 @@ class SettingsIn(BaseModel):
 @router.get("")
 def info(_: User = Depends(admin_user)):
     return {"data_dir": str(config.DATA_DIR), "backup_dir": str(config.BACKUP_DIR),
-            "extra_backup_dir": str(get_extra_dir() or ""), "backups": list_backups()}
+            "extra_backup_dir": str(get_extra_dir() or ""), "backups": list_backups(), "status": backup_status()}
+
+
+@router.get("/status")
+def status(_: User = Depends(admin_user)):
+    """For the warning banner admins see when backups are failing or overdue."""
+    return backup_status()
 
 
 @router.post("")
 def make_backup(admin: User = Depends(admin_user), db: Session = Depends(get_db)):
-    r = backup_now()
+    try:
+        r = backup_now(kind="manual")
+    except Exception as e:
+        raise HTTPException(500, f"Backup failed: {getattr(e, 'strerror', None) or e}")
     audit(db, admin, "backup", detail=str(r))
     db.commit()
     return r
@@ -60,7 +69,7 @@ def save_settings(body: SettingsIn, admin: User = Depends(admin_user), db: Sessi
     db.merge(s)
     audit(db, admin, "backup_settings", detail=folder)
     db.commit()
-    return {"extra_backup_dir": folder, "backup": backup_now() if folder else None}
+    return {"extra_backup_dir": folder, "backup": backup_now(kind="manual") if folder else None}
 
 
 @router.post("/restore")

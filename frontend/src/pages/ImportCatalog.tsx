@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jod } from '../api'
+import UnitSelect from '../components/UnitSelect'
 
 type Sample = { row: number; name: string; generic_name: string; strength: string; form: string; pack: string; price_fils: number; barcodes: string[]; note: string }
 type Result = { rows: number; added: number; matched: number; filled: number; prices_updated: number; duplicates_in_file: number
@@ -67,7 +68,7 @@ export default function ImportCatalog() {
         <p className="muted small">The Jordan list has about 10,800 registered products and packs from the JFDA (registered medicines, June 2026). About 7,500 have a public price, mostly from the JFDA price search of November 2026; the rest have no price yet. About 5,200 have a barcode. Check prices on the shelf before selling.</p>
         <div className="row">
           {!builtin && <label>Imported as<input value={source} onChange={e => setSource(e.target.value)} placeholder="catalog, falcon…" /></label>}
-          <label>Unit name for the price<input value={unit} onChange={e => setUnit(e.target.value)} /></label>
+          <label>Unit name for the price<UnitSelect value={unit} onChange={setUnit} /></label>
           <label>Tax % (included in price)<input value={tax} onChange={e => setTax(e.target.value)} /></label>
         </div>
         <div className="row">

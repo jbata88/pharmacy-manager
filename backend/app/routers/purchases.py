@@ -20,11 +20,12 @@ def purchase_out(inv: PurchaseInvoice, warnings: list[str] | None = None) -> Pur
     return PurchaseOut(
         id=inv.id, supplier_id=inv.supplier_id, supplier_name=inv.supplier.name, invoice_no=inv.invoice_no,
         invoice_date=inv.invoice_date, total_fils=inv.total_fils, notes=inv.notes, created_at=inv.created_at,
+        payment_method=inv.payment_method or "credit", discount_fils=inv.discount_fils or 0,
         warnings=warnings or [],
         lines=[PurchaseLineOut(id=l.id, product_id=l.product_id, product_name=l.product.name, unit_name=l.unit.name,
                                batch_no=l.batch.batch_no, expiry_date=l.batch.expiry_date, qty=l.qty,
                                bonus_qty=l.bonus_qty, unit_cost_fils=l.unit_cost_fils,
-                               line_total_fils=l.line_total_fils) for l in inv.lines])
+                               discount_fils=l.discount_fils or 0, line_total_fils=l.line_total_fils) for l in inv.lines])
 
 
 @router.post("", response_model=PurchaseOut)
@@ -43,11 +44,20 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
                                      f"{dup.created_at:%Y-%m-%d} (purchase #{dup.id})")
     today = date.today()
     inv = PurchaseInvoice(supplier_id=body.supplier_id, invoice_no=body.invoice_no.strip(),
-                          invoice_date=body.invoice_date, notes=body.notes, user_id=user.id)
+                          invoice_date=body.invoice_date, notes=body.notes, user_id=user.id,
+                          payment_method=body.payment_method, discount_fils=body.discount_fils)
     db.add(inv)
     db.flush()
     warnings: list[str] = []
     total = 0
+    gross_lines = [ln.qty * ln.unit_cost_fils - ln.discount_fils for ln in body.lines]
+    for i, (ln, g) in enumerate(zip(body.lines, gross_lines), start=1):
+        if g < 0:
+            raise HTTPException(400, f"Line {i}: the discount is bigger than the line total")
+    gross_sum = sum(gross_lines)
+    if body.discount_fils > gross_sum:
+        raise HTTPException(400, "The invoice discount is bigger than the invoice total")
+    disc_left = body.discount_fils
     for i, ln in enumerate(body.lines, start=1):
         product = db.get(Product, ln.product_id)
         unit = db.get(ProductUnit, ln.unit_id)
@@ -59,8 +69,11 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
             warnings.append(f"{product.name}: expires {ln.expiry_date}, less than {SHORT_DATED_DAYS} days away")
 
         base_in = (ln.qty + ln.bonus_qty) * unit.factor
-        line_total = ln.qty * ln.unit_cost_fils
-        cost_per_base = round(line_total / base_in) if base_in else 0  # bonus goods lower the real cost
+        line_total = gross_lines[i - 1]
+        # the invoice discount lowers each line's real cost in proportion to its value
+        share = disc_left if i == len(body.lines) else (round(body.discount_fils * line_total / gross_sum) if gross_sum else 0)
+        disc_left -= share
+        cost_per_base = round((line_total - share) / base_in) if base_in else 0  # bonus goods lower the real cost
 
         batch_no = ln.batch_no.strip()
         batch = db.scalar(select(Batch).where(
@@ -78,7 +91,7 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
         move(db, batch, base_in, "purchase", ref_type="purchase", ref_id=inv.id, user_id=user.id)
         db.add(PurchaseLine(invoice_id=inv.id, product_id=product.id, unit_id=unit.id, batch_id=batch.id,
                             qty=ln.qty, bonus_qty=ln.bonus_qty, unit_cost_fils=ln.unit_cost_fils,
-                            line_total_fils=line_total))
+                            discount_fils=ln.discount_fils, line_total_fils=line_total))
         total += line_total
 
         if ln.new_sell_price_fils is not None and ln.new_sell_price_fils != unit.sell_price_fils:
@@ -88,7 +101,7 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
         if unit.sell_price_fils and unit.sell_price_fils < ln.unit_cost_fils:
             warnings.append(f"{product.name}: sell price per {unit.name} is below cost")
 
-    inv.total_fils = total
+    inv.total_fils = total - body.discount_fils
     db.commit()
     db.refresh(inv)
     return purchase_out(inv, warnings)
