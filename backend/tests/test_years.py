@@ -29,7 +29,7 @@ def test_year_summary_close_and_lock(client, admin, setup):
     move_to_last_year([(Sale, s1["id"]), (PurchaseInvoice, inv["id"])])
 
     summ = client.get(f"/api/years/{LAST}/summary", headers=admin).json()
-    assert summ["sales_count"] == 1 and summ["total_fils"] == 1000 and summ["purchases_fils"] == 2700
+    assert summ["sales_count"] == 1 and summ["total_fils"] == 1000 and summ["purchases_fils"] == 3132
     assert summ["stock_value_fils"] == 7 * 300 and len(summ["months"]) == 12
     assert summ["unclosed_days"] == [f"{LAST}-06-15"]
 

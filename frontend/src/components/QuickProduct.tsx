@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { api, toFils, type Product } from '../api'
+import { api, parseGs1, toFils, type Product } from '../api'
 import UnitSelect from './UnitSelect'
 
 /** Short "new product" form used from the purchase invoice. Full details can be edited later in Products. */
 export default function QuickProduct({ initialName, onCreated, onCancel }: { initialName: string; onCreated: (p: Product) => void; onCancel: () => void }) {
   const looksLikeBarcode = /^\d{6,}$/.test(initialName.trim())
+  const gs1 = parseGs1(initialName)  // a QR code from the pack: keep it, and its GTIN is the normal barcode
+  const gtinBarcode = gs1.gtin ? (gs1.gtin.startsWith('0') ? gs1.gtin.slice(1) : gs1.gtin) : ''
   const [f, setF] = useState({
-    name: looksLikeBarcode ? '' : initialName, generic_name: '', strength: '', barcode: looksLikeBarcode ? initialName.trim() : '',
+    name: looksLikeBarcode || gs1.gtin ? '' : initialName, generic_name: '', strength: '', barcode: gs1.gtin ? gtinBarcode : looksLikeBarcode ? initialName.trim() : '',
+    qr: gs1.gtin ? initialName.trim() : '',
     small: 'strip', smallPrice: '', big: 'box', factor: '1', bigPrice: '', tax: '0', reorder: '0', rx: false,
   })
   const [err, setErr] = useState('')
@@ -22,7 +25,7 @@ export default function QuickProduct({ initialName, onCreated, onCancel }: { ini
       const p = await api<Product>('/products', { body: {
         name: f.name.trim(), generic_name: f.generic_name.trim(), strength: f.strength.trim(), base_unit_name: units[0].name,
         tax_rate_bp: Math.round(parseFloat(f.tax || '0') * 100), reorder_level: parseInt(f.reorder || '0'), prescription_only: f.rx,
-        units, barcodes: f.barcode.trim() ? [f.barcode.trim()] : [] } })
+        units, barcodes: f.barcode.trim() ? [f.barcode.trim()] : [], qr_codes: f.qr.trim() ? [f.qr.trim()] : [] } })
       onCreated(p)
     } catch (x) { setErr((x as Error).message) }
   }
@@ -36,6 +39,7 @@ export default function QuickProduct({ initialName, onCreated, onCancel }: { ini
         <label>Scientific name<input value={f.generic_name} onChange={e => set({ generic_name: e.target.value })} /></label>
         <label>Strength<input value={f.strength} placeholder="500mg" onChange={e => set({ strength: e.target.value })} /></label>
         <label>Barcode<input value={f.barcode} onChange={e => set({ barcode: e.target.value })} /></label>
+        <label>QR code<input value={f.qr} placeholder="optional" onChange={e => set({ qr: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} /></label>
       </div>
       <div className="row">
         <label>You buy it by the *<UnitSelect className="batch" value={f.big} onChange={v => set({ big: v })} /></label>
@@ -53,7 +57,7 @@ export default function QuickProduct({ initialName, onCreated, onCancel }: { ini
         <label className="check"><input type="checkbox" checked={f.rx} onChange={e => set({ rx: e.target.checked })} /> Prescription only</label>
       </div>
       {err && <div className="error">{err}</div>}
-      <button className="primary">Save product and add to invoice</button> <button type="button" onClick={onCancel}>Cancel</button>
+      <button className="primary" data-f2>Save product and add to invoice <kbd>F2</kbd></button> <button type="button" onClick={onCancel}>Cancel</button>
     </form>
   )
 }

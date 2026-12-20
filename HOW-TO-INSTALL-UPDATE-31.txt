@@ -1,0 +1,20 @@
+Update 31: Falcon sales in the sales reports
+(includes updates 7-30)
+===========================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new (Other reports)
+- Top sellers: ranking by sales includes Falcon sales (net of Falcon returns), with an "Of which Falcon" column.
+  The gross-profit ranking stays this app only, because Falcon's history has no cost per line.
+- Daily sales summary (Z-report): a "Falcon sales (old system)" table by payment.
+- Sales by hour and weekday: Falcon sales and Falcon total columns.
+- Sales by cashier: rows "Falcon user N" for Falcon's invoices.
+- Gross margin is unchanged (no cost in Falcon's history).
+- Falcon rows are read only: they do not change stock, day totals or Close day.

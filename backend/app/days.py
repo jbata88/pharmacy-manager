@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import DayClosing, PurchaseInvoice, Sale, SaleLine
+from .models import DayClosing, PurchaseInvoice, Sale, SaleLine, StockDoc
 
 
 def is_closed(db: Session, day: date) -> bool:
@@ -45,9 +45,20 @@ def summarize(db: Session, day: date, last_day: date | None = None) -> dict:
     purchase_count, purchases = db.execute(
         select(func.count(PurchaseInvoice.id), func.coalesce(func.sum(PurchaseInvoice.total_fils), 0))
         .where(PurchaseInvoice.created_at >= start, PurchaseInvoice.created_at <= end)).one()
-    return {"business_date": day, "sales_count": count, "void_count": voids, "total_fils": total,
+    in_docs = (StockDoc.created_at >= start, StockDoc.created_at <= end)
+    ret_count, returns, ret_tax, ret_cost = db.execute(
+        select(func.count(StockDoc.id), func.coalesce(func.sum(StockDoc.total_fils), 0),
+               func.coalesce(func.sum(StockDoc.tax_fils), 0), func.coalesce(func.sum(StockDoc.cost_fils), 0))
+        .where(*in_docs, StockDoc.kind == "sale_return")).one()
+    cash_refund = db.scalar(select(func.coalesce(func.sum(StockDoc.total_fils), 0))
+                            .where(*in_docs, StockDoc.kind == "sale_return", StockDoc.payment_method == "cash"))
+    purchase_returns = db.scalar(select(func.coalesce(func.sum(StockDoc.total_fils), 0))
+                                 .where(*in_docs, StockDoc.kind == "purchase_return"))
+    return {"business_date": day, "sales_count": count,
+            "return_count": ret_count, "returns_fils": returns, "cash_refund_fils": cash_refund,
+            "net_sales_fils": total - returns, "purchase_returns_fils": purchase_returns, "void_count": voids, "total_fils": total,
             "cash_fils": by["cash"], "card_fils": by["card"], "credit_fils": by["credit"], "tax_fils": tax,
-            "gross_profit_fils": total - tax - cost, "purchases_fils": purchases,
+            "gross_profit_fils": total - tax - cost - (returns - ret_tax - ret_cost), "purchases_fils": purchases,
             "purchase_count": purchase_count, "discount_fils": discount, "void_fils": void_total}
 
 

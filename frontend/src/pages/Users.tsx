@@ -17,7 +17,7 @@ export default function Users() {
         <label>Full name<input value={f.full_name} onChange={e => setF({ ...f, full_name: e.target.value })} /></label>
         <label>Temporary password<input required minLength={6} value={f.password} onChange={e => setF({ ...f, password: e.target.value })} /></label>
         <label>Role<select value={f.role} onChange={e => setF({ ...f, role: e.target.value })}><option value="user">User</option><option value="admin">Admin</option></select></label>
-        <button className="primary">Add user</button>
+        <button className="primary" data-f2>Add user <kbd>F2</kbd></button>
       </form>
       {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
       <p className="muted small">Admin: everything, including product prices, users, opening stock and voiding sales. User: sales, purchases, stock views and suppliers.</p>

@@ -1,0 +1,17 @@
+Update 25: Daily Inquiry with purchases
+(includes updates 7-24)
+=======================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- "Tally Amounts" is now called "Daily Inquiry" (Daily & reports menu).
+- Daily Inquiry shows a Purchase record: your cash purchases, credit purchases and their total
+  since your last hand-over today. Purchases are for information; they are not taken from the expected cash.
+- The "Detail Daily Inquiry" screen is removed from the menu.

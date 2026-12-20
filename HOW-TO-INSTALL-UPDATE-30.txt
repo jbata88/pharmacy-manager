@@ -1,0 +1,15 @@
+Update 30: Item Inquiry in full view
+(includes updates 7-29)
+====================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- Item Inquiry (the screen and the F6 window) always shows its full layout: item details,
+  alternatives, available quantities, item preview and Falcon history, empty until you pick an item.

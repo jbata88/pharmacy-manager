@@ -1,0 +1,17 @@
+Update 34: wider Item Name on Purchase
+(includes updates 7-33)
+======================================
+
+Install this on top of falcon-screens-update-6.zip (or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual.
+
+What's new
+- Purchase: the Item Name column is much wider (the other columns are narrower), so names are not cramped.
+- Also includes update 33 (Falcon cost prices). If you have not done it yet: after installing, double-click
+  fill_falcon_costs.bat once (with the Falcon backup BACKUP_*.dmp in the pharmacy-manager folder or the folder
+  above it). It only fills empty item costs and saves a copy of the data first. Safe to run again.
