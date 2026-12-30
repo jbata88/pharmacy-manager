@@ -69,3 +69,106 @@ def test_only_admin_closes_year(client, admin):
     u = login(client, "sara", "pass123")
     assert client.post("/api/years/close", headers=u, json={"year": LAST}).status_code == 403
     assert client.get("/api/years", headers=u).status_code == 200
+
+
+class FakeDate(date):
+    now = date(2026, 12, 30)
+
+    @classmethod
+    def today(cls):
+        return date(cls.now.year, cls.now.month, cls.now.day)
+
+
+def freeze(monkeypatch, day):
+    """Make the app believe today is `day` (sales are moved to it by hand in the test)."""
+    import app.days
+    import app.routers.days
+    import app.routers.years
+    import app.years
+    FakeDate.now = day
+    for mod in (app.days, app.years, app.routers.days, app.routers.years):
+        monkeypatch.setattr(mod, "date", FakeDate)
+
+
+def stamp(model, i, when):
+    from app.db import SessionLocal
+    from app.models import StockMovement
+    with SessionLocal() as db:
+        db.get(model, i).created_at = when
+        for m in db.query(StockMovement).filter_by(ref_id=i, ref_type="sale"):
+            m.created_at = when
+        db.commit()
+
+
+def test_close_year_early_then_finish_after_31_december(client, admin, setup, monkeypatch):
+    from pathlib import Path
+
+    from app.models import Sale
+    far = date.today() + timedelta(days=900)
+    buy(client, admin, setup, "A1", far, qty=5)
+    y = {"year": 2026}
+
+    freeze(monkeypatch, date(2026, 12, 30))
+    s1 = sell(client, admin, setup, 2).json()
+    stamp(Sale, s1["id"], datetime(2026, 12, 30, 11))
+    # not by accident, and only once today is closed
+    assert client.post("/api/years/close", headers=admin, json=y).status_code == 400
+    r = client.post("/api/years/close", headers=admin, json={**y, "early": True})
+    assert r.status_code == 400 and "close today first" in r.text
+    assert client.post("/api/days/close", headers=admin, json={}).status_code == 200
+    r = client.post("/api/years/close", headers=admin, json={**y, "early": True})
+    assert r.status_code == 200, r.text
+    first = r.json()
+    assert first["early"] and first["closed_through"] == "2026-12-30" and first["summary"]["total_fils"] == 1000
+    assert first["backup_path"].endswith("year-end-2026-early-2026-12-30.db")
+    assert client.post("/api/years/close", headers=admin, json={**y, "early": True}).status_code == 409
+    # up to 30 December is locked
+    assert client.post(f"/api/sales/{s1['id']}/void", headers=admin).status_code == 423
+    assert client.post("/api/days/2026-12-30/reopen", headers=admin).status_code == 423
+
+    # 31 December works as usual: selling, purchase invoices dated that day, Close day
+    freeze(monkeypatch, date(2026, 12, 31))
+    s2 = sell(client, admin, setup, 1)
+    assert s2.status_code == 200, s2.text
+    stamp(Sale, s2.json()["id"], datetime(2026, 12, 31, 11))
+
+    def invoice(d, no):
+        return client.post("/api/purchases", headers=admin, json={
+            "supplier_id": setup["supplier"]["id"], "invoice_no": no, "invoice_date": d,
+            "lines": [{"product_id": setup["product"]["id"], "unit_id": setup["units"]["box"], "qty": 1,
+                       "unit_cost_fils": 900, "expiry_date": str(far)}]}).status_code
+    assert invoice("2026-12-31", "E1") == 200 and invoice("2026-12-30", "E2") == 423
+
+    # 1 January: selling works, and closing 2026 again takes in 31 December
+    freeze(monkeypatch, date(2027, 1, 1))
+    assert sell(client, admin, setup, 1).status_code == 200
+    summ = client.get("/api/years/2026/summary", headers=admin).json()
+    assert summ["total_fils"] == 1000 and "2026-12-31" in summ["unclosed_days"]
+    assert client.post("/api/years/close", headers=admin, json=y).status_code == 400
+    assert client.post("/api/days/close", headers=admin, json={"business_date": "2026-12-31"}).status_code == 200
+    for d in client.get("/api/years/2026/summary", headers=admin).json()["unclosed_days"]:
+        client.post("/api/days/close", headers=admin, json={"business_date": d})
+    r = client.post("/api/years/close", headers=admin, json=y)
+    assert r.status_code == 200, r.text
+    done = r.json()
+    assert not done["early"] and done["closed_through"] == "2026-12-31" and done["summary"]["total_fils"] >= 1500
+    assert Path(first["backup_path"]).exists() and done["backup_path"].endswith("year-end-2026.db")
+    assert client.post("/api/days/2026-12-31/reopen", headers=admin).status_code == 423
+    assert client.post("/api/years/close", headers=admin, json=y).status_code == 409
+
+
+def test_early_flag_cannot_close_a_future_year(client, admin):
+    r = client.post("/api/years/close", headers=admin, json={"year": date.today().year + 1, "early": True})
+    assert r.status_code == 400
+
+
+def test_year_closed_before_the_update_stays_fully_locked(client, admin):
+    from app.db import SessionLocal
+    from app.days import is_year_closed
+    from app.models import YearClosing
+    client.post("/api/years/close", headers=admin, json={"year": LAST})
+    with SessionLocal() as db:
+        db.query(YearClosing).one().closed_through = None  # as add_missing_columns leaves older rows
+        db.commit()
+        assert is_year_closed(db, date(LAST, 12, 31))
+    assert client.post("/api/years/close", headers=admin, json={"year": LAST}).status_code == 409

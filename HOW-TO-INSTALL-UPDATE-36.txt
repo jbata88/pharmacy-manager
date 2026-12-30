@@ -1,0 +1,20 @@
+Update 36: close the year early (optional)
+(includes updates 7-35)
+==========================================
+
+Install this on top of update 35 (or falcon-screens-update-6.zip, or any full package).
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Only if update 35 was never installed: double-click fill_falcon_costs.bat once (see HOW-TO-INSTALL-UPDATE-35.txt).
+6. Start Pharmacy Manager as usual.
+
+What's new
+- Close year (admin): tick "Close the year early (optional)" at the bottom of the screen to close the current
+  year before 31 December. Close today first (Close day).
+- An early closing saves the figures and locks the days up to and including today, and keeps its own backup.
+  From the next day you can sell and buy as usual.
+- After 31 December, press Close year again to include the days after the early closing.
+- An admin can press Reopen to undo it. The normal closing after 31 December works as before.

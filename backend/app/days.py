@@ -13,15 +13,16 @@ def is_closed(db: Session, day: date) -> bool:
                                                  DayClosing.status == "closed")) is not None
 
 
-def is_year_closed(db: Session, year: int) -> bool:
+def is_year_closed(db: Session, day: date) -> bool:
+    """Is this day locked by its year's closing? A year closed early locks only the days up to the closing."""
     from .models import YearClosing
-    return db.scalar(select(YearClosing.id).where(YearClosing.year == year,
-                                                  YearClosing.status == "closed")) is not None
+    c = db.scalar(select(YearClosing).where(YearClosing.year == day.year, YearClosing.status == "closed"))
+    return c is not None and (c.closed_through is None or day <= c.closed_through)
 
 
 def require_open(db: Session, day: date | None = None) -> None:
     day = day or date.today()
-    if is_year_closed(db, day.year):
+    if is_year_closed(db, day):
         raise HTTPException(423, f"The year {day.year} is closed. An admin can reopen it from Close year.")
     if is_closed(db, day):
         raise HTTPException(423, f"The day {day} is closed. An admin can reopen it from Close day.")

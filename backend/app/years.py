@@ -55,15 +55,15 @@ def year_summary(db: Session, year: int) -> dict:
             "days_closed": days_closed, "unclosed_days": unclosed_days_in_year(db, year)}
 
 
-def year_end_backup(year: int) -> str | None:
-    """A copy kept for good (not part of the 30-day rotation)."""
+def year_end_backup(year: int, early_day: date | None = None) -> str | None:
+    """A copy kept for good (not part of the 30-day rotation). An early closing gets its own file."""
     from .backup import _copy_db, db_path, get_extra_dir
     src = db_path()
     if not src or not src.exists():
         return None
     folder = Path(config.BACKUP_DIR) / "year-end"
     folder.mkdir(parents=True, exist_ok=True)
-    dest = folder / f"year-end-{year}.db"
+    dest = folder / (f"year-end-{year}-early-{early_day}.db" if early_day else f"year-end-{year}.db")
     _copy_db(src, dest)
     extra = get_extra_dir()
     if extra:

@@ -34,7 +34,7 @@ def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Se
         raise HTTPException(404, "Supplier not found")
     require_open(db)
     from ..days import is_year_closed
-    if is_year_closed(db, body.invoice_date.year):
+    if is_year_closed(db, body.invoice_date):
         raise HTTPException(423, f"The year {body.invoice_date.year} is closed; this invoice date cannot be used.")
     if body.invoice_no.strip():
         dup = db.scalar(select(PurchaseInvoice).where(PurchaseInvoice.supplier_id == body.supplier_id,
