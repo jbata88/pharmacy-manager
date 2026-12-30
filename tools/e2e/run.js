@@ -468,6 +468,22 @@ const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) re
   await step('Daily & reports', 'Close year is refused before 31 December ends', async () => {
     const r = await api(pg, '/years/close', { body: { year: new Date().getFullYear() } }); expect(r.status === 400, 'status ' + r.status)
   })
+  await step('Daily & reports', 'Close year early (optional): needs today closed, locks up to today, can be reopened', async () => {
+    const y = new Date().getFullYear(), d = new Date()
+    if (d.getMonth() === 11 && d.getDate() === 31) return 'skipped on 31 December (normal closing applies)'
+    await go(pg, '/close-year'); await pg.locator('label.check input').check(); await pg.waitForTimeout(300)
+    const btn = pg.locator(`button:has-text("Close year ${y} early")`)
+    expect(await btn.isDisabled(), 'button enabled while today is open')
+    const c = await api(pg, '/days/close', { body: {} }); expect(c.status === 200, 'close day ' + c.status)
+    await go(pg, '/close-year'); await pg.locator('label.check input').check(); await pg.waitForTimeout(300); await shot(pg, 'en', 'close-year-early')
+    await btn.click(); await pg.waitForTimeout(1200)
+    const m = await msgs(pg); expect(m.join().includes('closed up to today'), m.join())
+    expect(await pg.locator('text=This year was closed early').count(), 'no early note'); await shot(pg, 'en', 'close-year-early-done')
+    const day = c.body.business_date
+    const r = await api(pg, `/days/${day}/reopen`, { method: 'POST' }); expect(r.status === 423, 'day reopen ' + r.status)
+    await pg.click(`button:has-text("Reopen ${y}")`); await pg.waitForTimeout(800)
+    const r2 = await api(pg, `/days/${day}/reopen`, { method: 'POST' }); expect(r2.status === 200, 'day reopen after year reopen ' + r2.status)
+  })
 
   // ---------------------------------------------------------------- roles
   await step('Sign in & users', 'Staff user: no Admin menu, cannot void or change prices', async () => {

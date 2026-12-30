@@ -286,6 +286,8 @@ class YearClosing(Base):
     status: Mapped[str] = mapped_column(String(10), default="closed")  # closed | reopened
     closed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     closed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    # Last day covered. Before 31 December when the year was closed early; empty (older rows) = the whole year.
+    closed_through: Mapped[date | None] = mapped_column(Date, nullable=True)
     summary_json: Mapped[str] = mapped_column(Text, default="{}")  # totals, months, stock at year end
     backup_path: Mapped[str] = mapped_column(String(500), default="")
     notes: Mapped[str] = mapped_column(Text, default="")

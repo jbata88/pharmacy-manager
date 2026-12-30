@@ -8,14 +8,16 @@ type Summary = {
   credit_fils: number; tax_fils: number; discount_fils: number; gross_profit_fils: number; purchases_fils: number; purchase_count: number
   stock_value_fils: number; stock_batches: number; expired_value_fils: number; expired_batches: number; months: Month[]
   days_closed: number; unclosed_days: string[]
-  closed: { status: string; closed_by: string; closed_at: string; backup_path: string; notes: string } | null
+  closed: { status: string; closed_by: string; closed_at: string; backup_path: string; notes: string; closed_through: string; early: boolean } | null
 }
+const dmy = (d: string) => d.split('-').reverse().join('/')
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export default function CloseYear() {
   const [years, setYears] = useState<{ year: number; status: string }[]>([])
   const [year, setYear] = useState(0); const [s, setS] = useState<Summary | null>(null)
   const [notes, setNotes] = useState(''); const [err, setErr] = useState(''); const [msg, setMsg] = useState('')
+  const [early, setEarly] = useState(false); const [todayClosed, setTodayClosed] = useState(false)
   const loadYears = () => api<{ year: number; status: string }[]>('/years').then(ys => {
     setYears(ys)
     // default: the most recent year that is not closed yet and has ended, else the current year
@@ -25,6 +27,7 @@ export default function CloseYear() {
   useEffect(() => { loadYears() }, [])
   const load = () => { if (year) { setS(null); api<Summary>(`/years/${year}/summary`).then(setS) } }
   useEffect(load, [year])
+  useEffect(() => { setEarly(false); api<{ today_closed: boolean }>('/days/status').then(d => setTodayClosed(d.today_closed)) }, [year])
 
   const today = new Date(); const cur = today.getFullYear()
   const isLastDay = today.getMonth() === 11 && today.getDate() === 31
@@ -37,6 +40,10 @@ export default function CloseYear() {
   const close = () => {
     if (!window.confirm(`Close the year ${year}?\n\nAfter this, nothing dated ${year} can be added or changed (sales, voids, purchases, day reopening). The year's figures are saved and a year-end backup is kept. Stock carries over to the new year.`)) return
     run(() => api('/years/close', { body: { year, notes } }), `The year ${year} is closed and a year-end backup was saved.`)
+  }
+  const closeEarly = () => {
+    if (!window.confirm(`Close the year ${year} early, up to today?\n\nEverything dated ${year} up to today is locked. From tomorrow you can sell and buy as usual. After 31 December, close the year again to include the days after today. An admin can reopen the year at any time.`)) return
+    run(() => api('/years/close', { body: { year, notes, early: true } }), `The year ${year} is closed up to today and a backup was saved.`)
   }
   const reopen = () => {
     if (!window.confirm(`Reopen ${year}? Its days and invoices can be changed again until you close it again.`)) return
@@ -53,7 +60,7 @@ export default function CloseYear() {
       </div>
       {err && <div className="error">{err}</div>}{msg && <div className="ok">{msg}</div>}
       {!s ? <p className="muted">Loading…</p> : <>
-        {!s.closed && s.unclosed_days.length > 0 && <div className="error">
+        {(!s.closed || s.closed.early) && s.unclosed_days.length > 0 && <div className="error">
           {s.unclosed_days.length} day(s) in {year} have sales but were not closed: {s.unclosed_days.slice(0, 8).join(', ')}{s.unclosed_days.length > 8 ? '…' : ''}.
           Close them first in <Link to="/close-day">Close day</Link>.</div>}
         <h3>Sales and purchases in {year}</h3>
@@ -88,12 +95,23 @@ export default function CloseYear() {
           {s.closed ? <>
             <p>This year is closed. The figures above are the ones saved at closing. Year-end backup: <code>{s.closed.backup_path || '—'}</code></p>
             {s.closed.notes && <p>Notes: {s.closed.notes}</p>}
+            {s.closed.early && <p>This year was closed early. The figures and the lock cover the days up to: <b>{dmy(s.closed.closed_through)}</b>. <span>Later days stay open. After 31 December, close the year again to include them.</span></p>}
+            {s.closed.early && canCloseNow && <p><button className="primary big" disabled={s.unclosed_days.length > 0} onClick={close}>Close year {year}</button></p>}
             <button onClick={reopen}>Reopen {year}</button>
           </> : canCloseNow ? <>
             <p>Closing the year saves these figures, keeps a year-end backup for good, and locks every day of {year}. Stock carries over to the new year automatically.</p>
             <label>Notes<input value={notes} onChange={e => setNotes(e.target.value)} /></label>
             <p><button className="primary big" disabled={s.unclosed_days.length > 0} onClick={close}>Close year {year}</button></p>
-          </> : <p className="muted">{year} can be closed after 31 December {year}, once that day is closed. Until then these are the figures so far.</p>}
+          </> : <>
+            <p className="muted">{year} can be closed after 31 December {year}, once that day is closed. Until then these are the figures so far.</p>
+            <label className="check"><input type="checkbox" checked={early} onChange={e => setEarly(e.target.checked)} /> <span>Close the year early (optional)</span></label>
+            {early && <>
+              <p>This saves the figures up to today, keeps a backup for good, and locks every day up to today. From tomorrow you can sell and buy as usual, and after 31 December you can close the year again to include those days.</p>
+              {!todayClosed && <div className="error"><span>To close the year early, close today first in</span> <Link to="/close-day">Close day</Link></div>}
+              <label>Notes<input value={notes} onChange={e => setNotes(e.target.value)} /></label>
+              <p><button className="primary big" disabled={!todayClosed || s.unclosed_days.length > 0} onClick={closeEarly}>Close year {year} early</button></p>
+            </>}
+          </>}
         </section>
       </>}
     </div>

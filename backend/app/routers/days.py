@@ -57,7 +57,7 @@ def close_day(body: CloseIn, user: User = Depends(current_user), db: Session = D
     if day > date.today():
         raise HTTPException(400, "You cannot close a future day")
     from ..days import is_year_closed
-    if is_year_closed(db, day.year):
+    if is_year_closed(db, day):
         raise HTTPException(423, f"The year {day.year} is closed. Reopen the year first.")
     c = db.scalar(select(DayClosing).where(DayClosing.business_date == day))
     if c and c.status == "closed":
@@ -98,7 +98,7 @@ def reopen_day(day: date, admin: User = Depends(admin_user), db: Session = Depen
     if not c or c.status != "closed":
         raise HTTPException(404, f"{day} is not closed")
     from ..days import is_year_closed
-    if is_year_closed(db, day.year):
+    if is_year_closed(db, day):
         raise HTTPException(423, f"The year {day.year} is closed. Reopen the year first.")
     c.status, c.reopened_by, c.reopened_at = "reopened", admin.id, datetime.now()
     audit(db, admin, "reopen_day", "day", c.id, str(day))
