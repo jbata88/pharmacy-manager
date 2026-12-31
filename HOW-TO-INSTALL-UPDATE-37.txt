@@ -1,0 +1,20 @@
+Update 37: change the payment of a saved sale
+(includes updates 7-36)
+=============================================
+
+Install this on top of any update from 6 to 36, or any full package.
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Only if update 35 was never installed: double-click fill_falcon_costs.bat once (see HOW-TO-INSTALL-UPDATE-35.txt).
+6. Start Pharmacy Manager as usual.
+
+What's new
+- Sales history (admin): press "change" next to the payment of a sale, choose Cash, Credit card or On account,
+  then Save (F2). Items, prices and stock do not change.
+- Dashboard, Close day, Daily Inquiry and the reports use the new payment.
+- The sale is marked (changed); click it to see who changed it, when, and what it was before.
+- If the day is closed, an admin reopens it first (Close day), changes the payment, then closes the day again.
+- A shift that was already handed over keeps the figures recorded at the hand-over.

@@ -7,19 +7,37 @@ from sqlalchemy.orm import Session
 from ..days import require_open
 from ..codes import product_ids_for_code
 from ..db import get_db
-from ..models import Barcode, Product, ProductUnit, Sale, SaleLine, User
-from ..schemas import SaleIn, SaleLineOut, SaleOut
+from ..models import AuditLog, Barcode, CashTally, Product, ProductUnit, Sale, SaleLine, User
+from ..schemas import PaymentChange, PaymentChangeIn, SaleIn, SaleLineOut, SaleOut
 from ..security import admin_user, audit, current_user
 from ..stock import allocate_fefo, move, tax_included
 
 router = APIRouter(prefix="/api/sales", tags=["sales"])
 
 
-def sale_out(s: Sale, matched: set[int] = frozenset()) -> SaleOut:
+def payment_changes(db: Session, sales: list[Sale]) -> dict[int, list[PaymentChange]]:
+    """Payment corrections per sale, oldest first (kept in the audit log as "cash > card")."""
+    by_id = {s.id: s for s in sales}
+    out: dict[int, list[PaymentChange]] = {}
+    if not by_id:
+        return out
+    for a, u in db.execute(select(AuditLog, User).outerjoin(User, User.id == AuditLog.user_id)
+                           .where(AuditLog.action == "change_payment", AuditLog.entity == "sale",
+                                  AuditLog.entity_id.in_(by_id)).order_by(AuditLog.id)):
+        if a.created_at < by_id[a.entity_id].created_at:
+            continue  # belongs to a cleared practice sale that had the same number
+        old, _, new = a.detail.partition(" > ")
+        out.setdefault(a.entity_id, []).append(PaymentChange(
+            user_name=(u.full_name or u.username) if u else "", from_method=old, to_method=new, changed_at=a.created_at))
+    return out
+
+
+def sale_out(s: Sale, matched: set[int] = frozenset(), changes: list[PaymentChange] = ()) -> SaleOut:
     return SaleOut(
         id=s.id, user_name=s.user.full_name or s.user.username, customer_name=s.customer_name,
         total_fils=s.total_fils, discount_fils=s.discount_fils, tax_fils=s.tax_fils,
         payment_method=s.payment_method, status=s.status, notes=s.notes or "", created_at=s.created_at,
+        payment_changes=list(changes),
         lines=[SaleLineOut(id=l.id, product_id=l.product_id, product_name=l.product.name, unit_name=l.unit.name,
                            batch_no=l.batch.batch_no, expiry_date=l.batch.expiry_date, base_qty=l.base_qty,
                            unit_price_fils=l.unit_price_fils, line_total_fils=l.line_total_fils,
@@ -88,7 +106,9 @@ def list_sales(day: date | None = None, date_from: date | None = None, date_to: 
                                                 Product.id.in_(product_ids_for_code(q))))
         stmt = stmt.where(Sale.id.in_(select(SaleLine.sale_id).where(SaleLine.product_id.in_(matching))))
         matched = set(db.scalars(matching).all())
-    return [sale_out(s, matched) for s in db.scalars(stmt.order_by(Sale.id.desc()).limit(min(limit, 1000))).all()]
+    sales = db.scalars(stmt.order_by(Sale.id.desc()).limit(min(limit, 1000))).all()
+    changes = payment_changes(db, sales)
+    return [sale_out(s, matched, changes.get(s.id, ())) for s in sales]
 
 
 @router.get("/summary/today")
@@ -113,7 +133,29 @@ def get_sale(sale_id: int, _: User = Depends(current_user), db: Session = Depend
     s = db.get(Sale, sale_id)
     if not s:
         raise HTTPException(404, "Sale not found")
-    return sale_out(s)
+    return sale_out(s, changes=payment_changes(db, [s]).get(s.id, ()))
+
+
+@router.post("/{sale_id}/payment", response_model=SaleOut)
+def change_payment(sale_id: int, body: PaymentChangeIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Correct how a saved sale was paid. Items, prices and stock stay as they are; day totals and reports follow,
+    so the sale's day must be open. A shift hand-over that was already confirmed keeps its recorded figures."""
+    s = db.get(Sale, sale_id)
+    if not s:
+        raise HTTPException(404, "Sale not found")
+    if s.status == "void":
+        raise HTTPException(400, "This sale is void, so its payment cannot be changed")
+    if s.payment_method == body.payment_method:
+        raise HTTPException(400, "The sale already has this payment method")
+    require_open(db, s.created_at.date())
+    audit(db, admin, "change_payment", "sale", s.id, f"{s.payment_method} > {body.payment_method}")
+    s.payment_method = body.payment_method
+    db.commit()
+    out = sale_out(s, changes=payment_changes(db, [s]).get(s.id, ()))
+    out.handed_over = db.scalar(select(CashTally.id).where(
+        CashTally.user_id == s.user_id, CashTally.business_date == s.created_at.date(),
+        CashTally.created_at >= s.created_at).limit(1)) is not None
+    return out
 
 
 @router.post("/{sale_id}/void", response_model=SaleOut)

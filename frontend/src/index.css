@@ -318,3 +318,5 @@ table.fgrid.purchase-grid th { padding: 5px 3px; font-size: 12.5px; }
 table.fgrid.purchase-grid th:nth-child(2) { min-width: 280px; }
 table.fgrid.purchase-grid td:nth-child(2) { min-width: 280px; white-space: normal; }
 table.fgrid.purchase-grid td:first-child { font-size: 11px; word-break: break-all; }
+/* Sales history: change a sale's payment in its row */
+.pay-change { margin-inline-start: 8px; } td.pay-edit { white-space: nowrap; } td.pay-edit select { width: auto; } td.pay-edit button { margin-inline-start: 6px; }

@@ -230,6 +230,18 @@ class SaleIn(BaseModel):
     notes: str = ""
 
 
+class PaymentChangeIn(BaseModel):
+    payment_method: str = Field(pattern="^(cash|card|credit)$")
+
+
+class PaymentChange(BaseModel):
+    """One correction of a saved sale's payment method."""
+    user_name: str
+    from_method: str
+    to_method: str
+    changed_at: datetime
+
+
 class SaleLineOut(ORM):
     id: int
     product_id: int
@@ -256,3 +268,5 @@ class SaleOut(ORM):
     notes: str = ""
     created_at: datetime
     lines: list[SaleLineOut] = []
+    payment_changes: list[PaymentChange] = []
+    handed_over: bool = False  # set when a payment change touches a shift that was already handed over
