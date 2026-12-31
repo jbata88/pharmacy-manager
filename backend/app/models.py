@@ -87,7 +87,8 @@ class Product(Base):
     units: Mapped[list["ProductUnit"]] = relationship(
         back_populates="product", cascade="all, delete-orphan", order_by="ProductUnit.factor"
     )
-    barcodes: Mapped[list["Barcode"]] = relationship(back_populates="product", cascade="all, delete-orphan")
+    barcodes: Mapped[list["Barcode"]] = relationship(back_populates="product", cascade="all, delete-orphan",
+                                                     order_by="Barcode.id")
     batches: Mapped[list["Batch"]] = relationship(back_populates="product")
 
 

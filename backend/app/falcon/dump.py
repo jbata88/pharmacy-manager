@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import datetime as dt
 import mmap
+import os
 import re
+import shutil
 import struct
 import zipfile
 from dataclasses import dataclass
@@ -55,11 +57,12 @@ def open_dump(path: str | Path, work_dir: str | Path | None = None) -> Path:
         out_dir = Path(work_dir or p.parent)
         out = out_dir / Path(names[0]).name
         info = z.getinfo(names[0])
-        if not out.exists() or out.stat().st_size != info.file_size:
-            z.extract(names[0], out_dir)
-            extracted = out_dir / names[0]
-            if extracted != out:
-                extracted.replace(out)
+        # Always unpack again: Falcon reuses the same names every week, so a file left from before may be an old backup.
+        out_dir.mkdir(parents=True, exist_ok=True)
+        with z.open(info) as src, open(out, "wb") as dst:
+            shutil.copyfileobj(src, dst, 1024 * 1024)
+        saved = dt.datetime(*info.date_time).timestamp()
+        os.utime(out, (saved, saved))  # keep the backup's own date, shown before go-live
         return out
 
 
@@ -110,6 +113,7 @@ class Dump:
         self.charset_id = struct.unpack_from(">H", head, 1)[0]
         self.encoding = CHARSETS.get(self.charset_id, "cp1256")
         self._index: dict[tuple[str, str], int] | None = None
+        self.unreadable: set[tuple[str, str]] = set()  # tables that stop half way (a damaged or half-copied file)
 
     def close(self) -> None:
         self.data.close()
@@ -147,6 +151,8 @@ class Dump:
             idx.setdefault((cur, name), m.start())
             end = self._skip_rows(m)
             pos = end if end else m.end()
+            if not end:
+                self.unreadable.add((cur, name))
         self._index = idx
         return idx
 

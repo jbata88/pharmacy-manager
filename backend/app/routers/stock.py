@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager, joinedload
 from pydantic import BaseModel, Field
 
 from .. import config
@@ -11,7 +11,7 @@ from ..db import get_db
 from ..models import Batch, Product, StockMovement, User
 from ..schemas import BatchOut, MovementOut, OpeningStockIn
 from ..security import admin_user, audit, current_user
-from ..stock import move
+from ..stock import move, one_at_a_time
 
 router = APIRouter(prefix="/api/stock", tags=["stock"])
 
@@ -25,7 +25,7 @@ def batch_out(b: Batch, today: date) -> BatchOut:
 @router.get("/batches", response_model=list[BatchOut])
 def list_batches(product_id: int | None = None, in_stock_only: bool = True,
                  _: User = Depends(current_user), db: Session = Depends(get_db)):
-    stmt = select(Batch).join(Product)
+    stmt = select(Batch).join(Product).options(contains_eager(Batch.product))
     if product_id:
         stmt = stmt.where(Batch.product_id == product_id)
     if in_stock_only:
@@ -39,7 +39,7 @@ def list_batches(product_id: int | None = None, in_stock_only: bool = True,
 def expiring(days: int = config.NEAR_EXPIRY_DAYS, _: User = Depends(current_user), db: Session = Depends(get_db)):
     """Batches in stock that are expired or expire within `days`, soonest first."""
     today = date.today()
-    rows = db.scalars(select(Batch).where(Batch.qty_on_hand > 0, Batch.expiry_date.is_not(None),
+    rows = db.scalars(select(Batch).options(joinedload(Batch.product)).where(Batch.qty_on_hand > 0, Batch.expiry_date.is_not(None),
                                           Batch.expiry_date <= today + timedelta(days=days))
                       .order_by(Batch.expiry_date)).all()
     return [batch_out(b, today) for b in rows]
@@ -69,6 +69,7 @@ def movements(product_id: int, _: User = Depends(current_user), db: Session = De
 
 
 @router.post("/opening", response_model=BatchOut)
+@one_at_a_time
 def opening_stock(body: OpeningStockIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
     """Add opening stock for a batch (used when starting out or after migration)."""
     if not db.get(Product, body.product_id):
@@ -82,6 +83,9 @@ def opening_stock(body: OpeningStockIn, admin: User = Depends(admin_user), db: S
                   cost_per_base_fils=body.cost_per_base_fils)
         db.add(b)
         db.flush()
+    else:  # stock added to a batch that is already there: average the cost, like a purchase does
+        old = max(0, b.qty_on_hand)
+        b.cost_per_base_fils = round((old * b.cost_per_base_fils + body.base_qty * body.cost_per_base_fils) / (old + body.base_qty))
     move(db, b, body.base_qty, "opening", user_id=admin.id, note=body.note)
     audit(db, admin, "opening_stock", "batch", b.id, f"+{body.base_qty}")
     db.commit()
@@ -97,6 +101,7 @@ class WriteOffIn(BaseModel):
 
 
 @router.post("/write-off", response_model=BatchOut)
+@one_at_a_time
 def write_off(body: WriteOffIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
     """Remove expired, damaged or lost stock from a batch. The cost value is recorded as a loss."""
     require_open(db)

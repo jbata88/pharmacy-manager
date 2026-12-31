@@ -1,4 +1,6 @@
 """Stock ledger and earliest-expiry-first (FEFO) allocation."""
+import functools
+import threading
 from dataclasses import dataclass
 from datetime import date
 
@@ -7,6 +9,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import Batch, StockMovement
+
+
+_write_lock = threading.RLock()
+
+
+def one_at_a_time(fn):
+    """Run stock-changing requests one after the other, so two saves at the same moment cannot both read the
+    same batch quantity (or the same voucher number) and overwrite each other. The function must commit itself."""
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        with _write_lock:
+            return fn(*a, **k)
+    return wrapper
 
 
 def move(db: Session, batch: Batch, qty: int, kind: str, *, ref_type: str = "", ref_id: int | None = None,
@@ -44,6 +59,8 @@ def allocate_fefo(db: Session, product_id: int, base_qty: int, today: date | Non
     batches = sellable_batches(db, product_id, today)
     for b in batches:
         take = min(b.qty_on_hand, remaining)
+        if take <= 0:
+            continue  # already used up by an earlier line of the same sale
         out.append(Allocation(b, take))
         remaining -= take
         if remaining == 0:

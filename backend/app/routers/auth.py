@@ -3,12 +3,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import User, UserSession
-from ..schemas import ChangePasswordIn, LoginIn, LoginOut, UserCreate, UserOut, UserUpdate
+from ..models import Setting, User, UserSession
+from ..schemas import ChangePasswordIn, LoginIn, LoginOut, MeOut, UserCreate, UserOut, UserUpdate
 from ..security import (admin_user, audit, create_session, current_user, hash_password,
                         signed_in_user, verify_password)
 
 router = APIRouter(prefix="/api", tags=["auth"])
+
+
+def _me(db: Session, user: User) -> MeOut:
+    s = db.get(Setting, "data_id")
+    return MeOut.model_validate(user).model_copy(update={"data_id": s.value if s else ""})
 
 
 @router.post("/auth/login", response_model=LoginOut)
@@ -16,7 +21,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == body.username.strip().lower()))
     if not user or not user.active or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Wrong username or password")
-    return LoginOut(token=create_session(db, user), user=UserOut.model_validate(user))
+    return LoginOut(token=create_session(db, user), user=_me(db, user))
 
 
 @router.post("/auth/logout")
@@ -26,9 +31,9 @@ def logout(user: User = Depends(signed_in_user), db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.get("/auth/me", response_model=UserOut)
-def me(user: User = Depends(signed_in_user)):
-    return user
+@router.get("/auth/me", response_model=MeOut)
+def me(user: User = Depends(signed_in_user), db: Session = Depends(get_db)):
+    return _me(db, user)
 
 
 @router.post("/auth/change-password")

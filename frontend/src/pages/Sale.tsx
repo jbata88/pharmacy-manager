@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, jod, localDate, PAYMENT_LABELS, spread, taxIncluded, toFils, dmy, type Product, type Sale } from '../api'
 import { useAuth } from '../auth'
 import { DocFooter, DocHead, EntryRow, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
-import { useDraft } from '../components/draft'
+import { GONE_MSG, refreshKept, useDraft } from '../components/draft'
 import SplitBoxes from '../components/SplitBoxes'
 
 type Line = { product: Product; unitId: number; qty: number; discount: string; price: string }
 type Prev = { total: number; paid: number; change: number }
 
 const defaultUnit = (p: Product) => p.units[p.units.length - 1].id!  // largest pack (a scanned box)
+const unitPrice = (p: Product, unitId: number) => p.units.find(u => u.id === unitId)?.sell_price_fils ?? 0
 const COLS = 9
 
 export default function SalePage() {
@@ -43,8 +44,7 @@ export default function SalePage() {
   // kept lines: fetch each item again so stock and shelf prices are current
   useEffect(() => {
     if (!lines.length) return
-    Promise.all(lines.map(l => api<Product>(`/products/${l.product.id}`).catch(() => null)))
-      .then(fresh => setLines(ls => ls.map((l, i) => fresh[i] ? { ...l, product: fresh[i]! } : l)))
+    refreshKept(lines).then(r => { setLines(r.apply); if (r.dropped) setErr(GONE_MSG) })
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { codeRef.current?.focus(); loadNo(); api<{ today_closed: boolean }>('/days/status').then(d => setDayClosed(d.today_closed)) }, [])
 
@@ -62,7 +62,8 @@ export default function SalePage() {
       if (i >= 0) return ls.map((l, j) => j === i ? { ...l, qty: l.qty + 1 } : l)
       return [...ls, { product: p, unitId, qty: 1, discount: '', price: '' }]
     })
-    if (p.prescription_only) setErr(`${p.name} is prescription-only: check the prescription`)
+    if (!unitPrice(p, unitId)) setErr(admin ? `${p.name} has no price: type it in the Price box` : `${p.name} has no price: ask an admin to set it`)
+    else if (p.prescription_only) setErr(`${p.name} is prescription-only: check the prescription`)
     focusLastLine(table, same)
   }
   const scan = async (c: string) => {
@@ -83,12 +84,15 @@ export default function SalePage() {
   const paidF = toFils(paid); const change = paid.trim() && Number.isFinite(paidF) ? paidF - net : 0
   const upd = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l))
 
+  const busy = useRef(false)  // a second press while the first save is on its way must not sell twice
   const complete = async () => {
+    if (busy.current) return
     setErr('')
     const over = lines.find(l => lineTotal(l) < 0)
     if (over) return setErr(`${over.product.name}: the discount is bigger than the line total`)
     if (!Number.isFinite(invDisc) || invDisc > total) return setErr('The invoice discount must be a number no bigger than the total')
     if (paid.trim() && (!Number.isFinite(paidF) || paidF < net) && payment === 'cash') return setErr('Amount paid is less than the net total')
+    busy.current = true
     try {
       const s = await api<Sale>('/sales', { body: {
         payment_method: payment, customer_name: customer, notes: remark,
@@ -97,7 +101,7 @@ export default function SalePage() {
       setPrev({ total: s.total_fils, paid: paid.trim() ? paidF : s.total_fils, change: paid.trim() ? Math.max(0, change) : 0 })
       setDone(s); setLines([]); setCustomer(''); setRemark(''); setDiscount(''); setPaid(''); setPayment('cash'); loadNo()
       codeRef.current?.focus()
-    } catch (x) { setErr((x as Error).message) }
+    } catch (x) { setErr((x as Error).message) } finally { busy.current = false }
   }
 
 
@@ -120,7 +124,7 @@ export default function SalePage() {
         <tbody>
           {lines.map((l, i) => <tr key={i} className="line" data-pid={l.product.id}>
             <td className="muted small">{l.product.barcodes[0] ?? ''}</td>
-            <td>{l.product.name}{l.product.prescription_only && <span className="tag">Rx</span>}</td>
+            <td>{l.product.name}{l.product.prescription_only && <span className="tag">Rx</span>}{priceOf(l) === 0 && <span className="tag bad-text">no price</span>}</td>
             <td><select className="g-in" value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value, price: '' })}>
               {l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
             <td><GridQty value={l.qty} onChange={n => upd(i, { qty: n })} onScan={scan} /></td>

@@ -56,6 +56,15 @@ WITH stock AS (
 base_price AS (SELECT product_id, sell_price_fils FROM product_units WHERE factor = 1)
 """
 
+# Sold per product since :start (smallest unit), Falcon's sales included so the figures are right from go-live on.
+SOLD_CTE = """sold AS (SELECT product_id, CAST(ROUND(SUM(qty)) AS INTEGER) AS qty FROM (
+            SELECT sl.product_id, sl.base_qty AS qty FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id
+            WHERE s.status = 'completed' AND s.created_at >= :start
+            UNION ALL
+            SELECT lh.product_id, lh.qty * (SELECT MAX(factor) FROM product_units u WHERE u.product_id = lh.product_id)
+            FROM legacy_history lh WHERE lh.kind = 'sale' AND lh.product_id IS NOT NULL AND lh.doc_date >= date(:start))
+          GROUP BY product_id)"""
+
 REPORTS = {
     "near_expiry": "Near-expiry stock",
     "write_offs": "Write-off log",
@@ -143,13 +152,13 @@ def reorder(lookback_days: int = 30, cover_days: int = 30, _: User = Depends(cur
     today = date.today()
     start = f"{today - timedelta(days=lookback_days)} 00:00:00"
     rows = q(db, STOCK_CTE + """,
-        sold AS (SELECT sl.product_id, SUM(sl.base_qty) AS qty FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id
-                 WHERE s.status = 'completed' AND s.created_at >= :start GROUP BY sl.product_id),
+        """ + SOLD_CTE + """,
         last_buy AS (SELECT pl.product_id, s.name AS supplier, MAX(pi.invoice_date) AS last_date
                      FROM purchase_lines pl JOIN purchase_invoices pi ON pi.id = pl.invoice_id JOIN suppliers s ON s.id = pi.supplier_id
                      GROUP BY pl.product_id)
         SELECT p.id, p.name AS product, p.category, p.base_unit_name AS unit, p.reorder_level,
-               COALESCE(st.qty, 0) AS in_stock, COALESCE(sd.qty, 0) AS sold, lb.supplier AS last_supplier
+               COALESCE(st.qty, 0) AS in_stock, COALESCE(sd.qty, 0) AS sold, COALESCE(lb.supplier, (SELECT sp.name FROM batches b2 JOIN suppliers sp ON sp.id = b2.supplier_id
+                                     WHERE b2.product_id = p.id ORDER BY b2.id DESC LIMIT 1)) AS last_supplier
         FROM products p LEFT JOIN stock st ON st.product_id = p.id LEFT JOIN sold sd ON sd.product_id = p.id
         LEFT JOIN last_buy lb ON lb.product_id = p.id
         WHERE p.active = 1""", today=str(today), start=start)
@@ -179,10 +188,11 @@ def reorder(lookback_days: int = 30, cover_days: int = 30, _: User = Depends(cur
 def dead_stock(days: int = 90, max_sold: int = 0, _: User = Depends(current_user), db: Session = Depends(get_db)):
     today = date.today()
     rows = q(db, STOCK_CTE + """,
-        sold AS (SELECT sl.product_id, SUM(sl.base_qty) AS qty FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id
-                 WHERE s.status = 'completed' AND s.created_at >= :start GROUP BY sl.product_id),
-        last_sale AS (SELECT sl.product_id, MAX(s.created_at) AS at FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id
-                      WHERE s.status = 'completed' GROUP BY sl.product_id)
+        """ + SOLD_CTE + """,
+        last_sale AS (SELECT product_id, MAX(at) AS at FROM (
+                      SELECT sl.product_id, s.created_at AS at FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id WHERE s.status = 'completed'
+                      UNION ALL SELECT product_id, doc_date FROM legacy_history WHERE kind = 'sale' AND product_id IS NOT NULL)
+                      GROUP BY product_id)
         SELECT p.name AS product, p.category, st.qty AS in_stock, p.base_unit_name AS unit, st.cost_value,
                st.qty * COALESCE(bp.sell_price_fils, 0) AS retail_value, COALESCE(sd.qty, 0) AS sold, ls.at AS last_sale
         FROM products p JOIN stock st ON st.product_id = p.id LEFT JOIN sold sd ON sd.product_id = p.id
@@ -257,6 +267,12 @@ def batch_trace(batch: str = "", product: str = "", _: User = Depends(current_us
 # ---------------- sales ----------------
 
 SALES_WHERE = "s.created_at BETWEEN :start AND :end"
+# Sale lines of the period minus the items brought back in it (Return Sales), so profit matches Close day.
+NET_LINES = f"""(SELECT sl.product_id, sl.base_qty, sl.line_total_fils, sl.tax_fils, sl.cost_fils
+    FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id WHERE s.status = 'completed' AND {SALES_WHERE}
+    UNION ALL
+    SELECT l.product_id, -(l.base_qty + l.bonus_base_qty), -l.line_total_fils, -l.tax_fils, -l.cost_fils
+    FROM stock_doc_lines l JOIN stock_docs s ON s.id = l.doc_id WHERE s.kind = 'sale_return' AND {SALES_WHERE})"""
 
 
 
@@ -361,7 +377,12 @@ def z_report(date_from: date | None = None, date_to: date | None = None,
                          SUM(CASE WHEN s.payment_method = 'cash' THEN s.total_fils ELSE 0 END) AS cash
                          FROM sales s JOIN users u ON u.id = s.user_id WHERE s.status = 'completed' AND {SALES_WHERE}
                          GROUP BY u.id ORDER BY total DESC""", **p)
-    other = [{"item": "Voided sales", "count": voids["count"], "value": voids["value"]},
+    ret = q(db, f"""SELECT COUNT(*) AS count, COALESCE(SUM(s.total_fils), 0) AS value,
+                    COALESCE(SUM(CASE WHEN s.payment_method = 'cash' THEN s.total_fils ELSE 0 END), 0) AS cash
+                    FROM stock_docs s WHERE s.kind = 'sale_return' AND {SALES_WHERE}""", **p)[0]
+    other = [{"item": "Return Sales", "count": ret["count"], "value": ret["value"]},
+             {"item": "Cash refunded", "count": None, "value": ret["cash"]},
+             {"item": "Voided sales", "count": voids["count"], "value": voids["value"]},
              {"item": "Discounts given", "count": None, "value": sum(r["discounts"] for r in pay)},
              {"item": "Tax included in sales", "count": None, "value": sum(r["tax"] for r in pay)}]
     fz = q(db, f"""SELECT COALESCE(NULLIF(d.payment, ''), '(not set)') AS method, COUNT(*) AS sales, SUM(d.total) AS total
@@ -388,8 +409,7 @@ def _margin_rows(db, p, group):
                      MAX(p.prescription_only) AS rx,
                      SUM(sl.base_qty) AS qty, SUM(sl.line_total_fils) AS sales, SUM(sl.line_total_fils - sl.tax_fils) AS revenue,
                      SUM(sl.cost_fils) AS cost, SUM(sl.line_total_fils - sl.tax_fils - sl.cost_fils) AS profit
-                     FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id JOIN products p ON p.id = sl.product_id
-                     WHERE s.status = 'completed' AND {SALES_WHERE} GROUP BY {key}""", **p)
+                     FROM {NET_LINES} sl JOIN products p ON p.id = sl.product_id GROUP BY {key}""", **p)
     for r in rows:
         r["margin_pct"] = pct(r["profit"], r["revenue"])
     return rows
@@ -405,8 +425,7 @@ def margin(date_from: date | None = None, date_to: date | None = None,
     rx = q(db, f"""SELECT CASE WHEN p.prescription_only THEN 'Prescription only' ELSE 'Over the counter' END AS name,
                    SUM(sl.line_total_fils - sl.tax_fils) AS revenue, SUM(sl.cost_fils) AS cost,
                    SUM(sl.line_total_fils - sl.tax_fils - sl.cost_fils) AS profit
-                   FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id JOIN products p ON p.id = sl.product_id
-                   WHERE s.status = 'completed' AND {SALES_WHERE} GROUP BY 1""", **p)
+                   FROM {NET_LINES} sl JOIN products p ON p.id = sl.product_id GROUP BY 1""", **p)
     rx = _add_falcon(rx, [{**ln, "rxname": "Prescription only" if ln["rx"] else "Over the counter"} for ln in fl], "rxname")
 
     def tot(rows):

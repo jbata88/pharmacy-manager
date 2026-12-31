@@ -22,9 +22,13 @@ class UserOut(ORM):
     must_change_password: bool
 
 
+class MeOut(UserOut):
+    data_id: str = ""  # changes when all data is cleared (Start fresh, Falcon go-live)
+
+
 class LoginOut(BaseModel):
     token: str
-    user: UserOut
+    user: MeOut
 
 
 class ChangePasswordIn(BaseModel):

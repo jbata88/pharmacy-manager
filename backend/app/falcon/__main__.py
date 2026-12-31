@@ -113,6 +113,27 @@ def main(argv=None) -> int:
         return 2
 
     if a.go_live:
+        # Read the backup through once before anything is cleared: a damaged or old file must not replace the data.
+        from datetime import date
+        from app.falcon.importer import check_dump
+        print(f"Checking {path} ...")
+        try:
+            with Dump(path) as dump:
+                info = check_dump(dump)
+                taken = dump.info().created
+        except Exception as e:
+            info = {"problem": str(e) or type(e).__name__}
+        if info["problem"]:
+            print(f"This backup cannot be used: {info['problem']}.\nNothing was changed. Make a new Falcon backup, wait until it "
+                  "has finished, copy it here and try again.")
+            return 2
+        last = info["last_invoice"]
+        print(f"Falcon backup taken:       {taken or 'unknown'}")
+        print(f"Last invoice in it:        {last:%d %b %Y}" if last else "Last invoice in it:        none")
+        print(f"Items in it:               {info['items']}")
+        if last and (date.today() - last).days > 1:
+            print("\n*** CAREFUL: the last invoice in this backup is " + f"{(date.today() - last).days} days old. "
+                  "Is this really the newest Falcon backup? ***\n")
         from app.backup import safety_copy, wipe_data
         with dbmod.SessionLocal() as db:
             n_prod = db.scalar(select(func.count()).select_from(Product))

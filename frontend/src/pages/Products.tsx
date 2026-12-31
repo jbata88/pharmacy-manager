@@ -1,8 +1,9 @@
 /* Items: Add Item, Change Item Information, Delete Item and Change Items Sales Price, laid out like Falcon. */
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api, ApiError, dmy, jod, toFils, type Product, type Supplier } from '../api'
+import { api, ApiError, dealerNo, dmy, jod, toFils, type Product, type Supplier } from '../api'
 import { useAuth } from '../auth'
+import { DealerFields } from '../components/falcon'
 import UnitSelect from '../components/UnitSelect'
 
 type Tab = 'list' | 'add' | 'change' | 'delete' | 'prices'
@@ -69,8 +70,10 @@ type Form = {
   tax: string; warn: string; generic_name: string; manufacturer: string; category: string; classification: string; dosage: string
   precautions: string; interactions: string; remarks: string; strength: string; form: string; rx: boolean; active: boolean
   bigName: string; size: string; smallName: string; smallPrice: string; bigId?: number; smallId?: number
-  extraUnits: { id?: number; name: string; factor: number; sell_price_fils: number }[]; stock: number
+  extraUnits: { id?: number; name: string; factor: number; sell_price_fils: number }[]; stock: number; codes?: string[]
 }
+/** Alternate codes are separated by commas; spaces separate too, except inside a code the item already has (some Falcon codes contain spaces). */
+const altCodes = (text: string, have: string[]) => text.split(',').map(s => s.trim()).flatMap(s => have.includes(s) ? [s] : s.split(/\s+/))
 const blank = (): Form => ({ supplier_id: 0, code: '', alt: '', qr: '', name: '', cost: '', price: '', reorder: '0', location: '', tax: '0', warn: '0',
   generic_name: '', manufacturer: '', category: '', classification: '', dosage: '', precautions: '', interactions: '', remarks: '', strength: '',
   form: '', rx: false, active: true, bigName: 'box', size: '1', smallName: 'strip', smallPrice: '', extraUnits: [], stock: 0 })
@@ -83,7 +86,7 @@ const toForm = (p: Product): Form => {
     manufacturer: p.manufacturer, category: p.category, classification: p.classification, dosage: p.dosage, precautions: p.precautions,
     interactions: p.interactions, remarks: p.remarks, strength: p.strength, form: p.form, rx: p.prescription_only, active: p.active,
     bigName: big.name, size: String(big.factor), smallName: small.name, smallPrice: big === small ? '' : jod(small.sell_price_fils),
-    bigId: big.id, smallId: big === small ? undefined : small.id, extraUnits: sorted.slice(1, -1).map(u => ({ ...u })), stock: p.qty_on_hand }
+    bigId: big.id, smallId: big === small ? undefined : small.id, extraUnits: sorted.slice(1, -1).map(u => ({ ...u })), stock: p.qty_on_hand, codes: p.barcodes }
 }
 
 function ItemForm({ suppliers, initial, onSaved, title }: { suppliers: Supplier[]; initial: Form; onSaved: (p: Product) => void; title: string }) {
@@ -118,7 +121,7 @@ function ItemForm({ suppliers, initial, onSaved, title }: { suppliers: Supplier[
       prescription_only: f.rx, active: f.active, supplier_id: f.supplier_id || null, cost_price_fils: Math.round(toFils(f.cost) / size),
       location: f.location, expiry_warning_days: parseInt(f.warn || '0') || 0, classification: f.classification, dosage: f.dosage,
       precautions: f.precautions, interactions: f.interactions, remarks: f.remarks, units,
-      barcodes: [f.code, ...f.alt.split(/[,\s]+/)].map(s => s.trim()).filter(Boolean),
+      barcodes: [f.code, ...altCodes(f.alt, initial.codes ?? [])].map(s => s.trim()).filter(Boolean),
       qr_codes: f.qr.trim() ? [f.qr.trim()] : [],
     }
     try {
@@ -128,14 +131,10 @@ function ItemForm({ suppliers, initial, onSaved, title }: { suppliers: Supplier[
   }
   const T = (label: string, k: keyof Form, cls = '') => <label className={`f-field ${cls}`}><span>{label}</span>
     <input value={f[k] as string} onChange={e => set({ [k]: e.target.value } as Partial<Form>)} /></label>
-  const dealer = suppliers.find(s => s.id === f.supplier_id)
   return <div className="f-card">
     <h3>{title}</h3>
     <div className="f-row">
-      <label className="f-field"><span>Dealer No</span><input className="f-short" value={f.supplier_id || ''} onChange={e => set({ supplier_id: +e.target.value.replace(/\D/g, '') || 0 })} /></label>
-      <label className="f-field wide"><span>Account Name</span><select value={f.supplier_id} onChange={e => set({ supplier_id: +e.target.value })}>
-        <option value={0}>—</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-      {f.supplier_id > 0 && !dealer && <span className="bad-text">No dealer with this number</span>}
+      <DealerFields suppliers={suppliers} value={f.supplier_id} onChange={id => set({ supplier_id: id })} label="Account Name" none="—" />
     </div>
     <div className="f-grid2">
       {T('Item Code', 'code')}{T('Alternate Code', 'alt')}
@@ -176,12 +175,12 @@ function AddItem({ suppliers }: { suppliers: Supplier[] }) {
     <div className="f-side">
       <table className="fgrid compact"><thead><tr><th>Account No</th><th>Account Name</th></tr></thead>
         <tbody>{suppliers.filter(s => s.active).map(s => <tr key={s.id} className="clickable" onClick={() => setInitial(f => ({ ...blank(), ...f, supplier_id: s.id }))}>
-          <td>{s.id}</td><td>{s.name}</td></tr>)}</tbody></table>
+          <td>{dealerNo(s)}</td><td>{s.name}</td></tr>)}</tbody></table>
       <p className="muted small">Click a dealer to fill in Dealer No.</p>
     </div>
     <div>
       <ItemForm title="Add Item" suppliers={suppliers} initial={initial} onSaved={p => { setLast(p); setInitial({ ...blank(), supplier_id: p.supplier_id ?? 0 }) }} />
-      <p className="muted small">Last Dealer Code: {last?.supplier_id ?? '—'} · Last Item Code Entered: {last?.barcodes[0] ?? '—'}</p>
+      <p className="muted small">Last Dealer Code: {dealerNo(suppliers.find(s => s.id === last?.supplier_id)) || '—'} · Last Item Code Entered: {last?.barcodes[0] ?? '—'}</p>
     </div>
   </div>
 }

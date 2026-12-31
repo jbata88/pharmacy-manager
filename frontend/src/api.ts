@@ -1,4 +1,4 @@
-export type User = { id: number; username: string; full_name: string; role: 'admin' | 'user'; active: boolean; must_change_password: boolean }
+export type User = { id: number; username: string; full_name: string; role: 'admin' | 'user'; active: boolean; must_change_password: boolean; data_id?: string }
 export type Unit = { id?: number; name: string; factor: number; sell_price_fils: number }
 export type Product = {
   id: number; name: string; generic_name: string; form: string; strength: string; manufacturer: string; category: string
@@ -28,7 +28,10 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   const body = opts.body ? JSON.stringify(opts.body, (_k, v) => { if (typeof v === 'number' && !Number.isFinite(v)) bad = true; return v }) : undefined
   // A mistyped amount (letters, a comma instead of a dot, a minus sign) must never be sent as 0 or a wrong number.
   if (bad) throw new ApiError(400, 'Please check the amounts you typed: use numbers with a dot for decimals, for example 1.250')
-  const res = await fetch(`/api${path}`, { method: opts.method ?? (opts.body ? 'POST' : 'GET'), headers, body })
+  let res: Response
+  try { res = await fetch(`/api${path}`, { method: opts.method ?? (opts.body ? 'POST' : 'GET'), headers, body }) } catch {
+    throw new ApiError(0, 'Pharmacy Manager is not answering. Start it again from the desktop shortcut, then check whether your last entry was saved before entering it again.')
+  }
   if (!res.ok) {
     let msg = res.statusText
     try {
@@ -68,10 +71,15 @@ export const PAYMENT_LABELS: Record<string, string> = { cash: 'Cash', card: 'Cre
 export const taxIncluded = (amount: number, rateBp: number) => rateBp > 0 ? Math.round(amount * rateBp / (10000 + rateBp)) : 0
 /** "2027-05-01" -> "01/05/2027" (Falcon shows dates day/month/year) */
 export const dmy = (iso: string | null | undefined) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : ''
-/** Spread an invoice discount over amounts in proportion (last one takes the rounding) */
+/** Spread an invoice discount over amounts in proportion. No share is negative or bigger than its amount
+ *  (a free line gets none), and the shares add up to the discount. */
 export const spread = (discount: number, amounts: number[]) => {
-  const sum = amounts.reduce((a, b) => a + b, 0); let left = discount
-  return amounts.map((a, i) => { const s = i === amounts.length - 1 ? left : (sum ? Math.round(discount * a / sum) : 0); left -= s; return s })
+  const sum = amounts.reduce((a, b) => a + b, 0)
+  if (!(sum > 0) || !(discount > 0)) return amounts.map(() => 0)
+  const shares = amounts.map(a => Math.min(a, Math.floor(discount * a / sum)))
+  let left = discount - shares.reduce((a, b) => a + b, 0)
+  for (let i = 0; left > 0 && i < amounts.length; i++) { const more = Math.min(left, amounts[i] - shares[i]); if (more > 0) { shares[i] += more; left -= more } }
+  return shares
 }
 export type DocLine = { product_id: number; product_name: string; unit_name: string; qty: number; bonus_qty: number; batch_no: string; expiry_date: string | null; unit_price_fils: number; line_total_fils: number; sale_id?: number | null }
 /** Return Sales search row: one item of one sale */

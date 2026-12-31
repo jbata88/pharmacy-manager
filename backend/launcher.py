@@ -43,11 +43,22 @@ def setup_logging() -> Path:
     return config.DATA_DIR
 
 
-def probe() -> str:
+def probe(tries: int = 1) -> str:
+    """Ask who is on the port. A busy app can be slow to answer, so with tries > 1 'other' is only believed
+    after asking again."""
+    for i in range(tries):
+        state = _probe()
+        if state != "other" or i == tries - 1:
+            return state
+        time.sleep(1)
+    return "other"
+
+
+def _probe() -> str:
     """'ours' if Pharmacy Manager answers, 'old' if it answers but runs the files from before an update,
     'other' if something else holds the port, '' if nothing."""
     try:
-        with urllib.request.urlopen(URL + "api/health", timeout=1) as r:
+        with urllib.request.urlopen(URL + "api/health", timeout=3) as r:
             data = json.load(r)
             if not data.get("ok"):
                 return "other"
@@ -206,7 +217,7 @@ def main() -> None:
 
     def work():
         try:
-            state = probe()
+            state = probe(tries=4)
             if state == "old":
                 splash.set("Restarting to use the updated program...")
                 if not stop_old_server():

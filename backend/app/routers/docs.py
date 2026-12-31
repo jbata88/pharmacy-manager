@@ -11,7 +11,7 @@ from ..codes import product_ids_for_code
 from ..db import get_db
 from ..models import Barcode, Batch, Product, ProductUnit, Sale, SaleLine, StockDoc, StockDocLine, Supplier, User
 from ..security import audit, current_user
-from ..stock import move, tax_included
+from ..stock import move, one_at_a_time, tax_included
 
 router = APIRouter(prefix="/api/docs", tags=["returns and vouchers"])
 
@@ -105,6 +105,8 @@ def _batches_out(db: Session, product: Product, base_out: int, ln: DocLineIn) ->
     out, left = [], base_out
     for b in rows:
         take = min(b.qty_on_hand, left)
+        if take <= 0:
+            continue  # already used up by an earlier line of the same document
         out.append((b, take))
         left -= take
         if not left:
@@ -192,6 +194,7 @@ def get_doc(doc_id: int, _: User = Depends(current_user), db: Session = Depends(
 
 
 @router.post("")
+@one_at_a_time
 def create_doc(body: DocIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if body.kind not in KINDS:
         raise HTTPException(400, "Unknown kind")
@@ -300,6 +303,7 @@ def create_doc(body: DocIn, user: User = Depends(current_user), db: Session = De
                                 line_total_fils=part_total, tax_fils=line_tax, cost_fils=line_cost))
             tax += line_tax
             cost += line_cost
+        db.flush()  # so a second line of the same sale item sees what this one returned
         total += net
     doc.total_fils, doc.tax_fils, doc.cost_fils = total, tax, cost
     audit(db, user, body.kind, "doc", doc.id, f"{LABEL[body.kind]} {doc.doc_no}: {total}")

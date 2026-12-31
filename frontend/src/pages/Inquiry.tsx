@@ -147,7 +147,7 @@ export function DailyTransactions() {
     {rows && <>
       <div className="scroll-x f-scroll"><table className="fgrid compact">
         <thead><tr><th>Trans Name</th><th>V.Date</th><th>V. No</th><th>Acc. Code</th><th>Acc. Name</th><th>Case</th><th>Total</th><th>Disc</th><th>Tax</th><th>Net</th><th>User</th></tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={`${r.kind}${r.no}`} className={`clickable ${i === sel ? 'f-sel' : ''}`} onClick={() => setSel(i)}>
+        <tbody>{rows.map((r, i) => <tr key={i} className={`clickable ${i === sel ? 'f-sel' : ''}`} onClick={() => setSel(i)}>
           <td>{r.trans_name}</td><td>{dmy(r.date.slice(0, 10))} {r.date.slice(11, 16)}</td><td>{r.no}</td><td>{r.acc_code}</td><td>{r.acc_name}</td><td>{r.case.toUpperCase()}</td>
           <td className="num-t">{jod(r.total_fils)}</td><td className="num-t">{jod(r.disc_fils)}</td><td className="num-t">{jod(r.tax_fils)}</td><td className="num-t">{jod(r.net_fils)}</td><td>{r.user}</td></tr>)}
           {!rows.length && <tr><td colSpan={11} className="muted">Nothing found.</td></tr>}</tbody>
@@ -220,7 +220,7 @@ export function SalesCost() {
 type SO = { product_id: number; item_name: string; available: number; sold: number; year_sale: number; prev_year: number; monthly_avg: number; soq: number }
 export function SuggestedOrder() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]); const [sid, setSid] = useState(0); const [no, setNo] = useState('')
-  const [from, setFrom] = useState(`${new Date().getFullYear()}-01-01`); const [to, setTo] = useState(localDate()); const [months, setMonths] = useState('1')
+  const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 90); const jan = `${new Date().getFullYear()}-01-01`; return localDate(d) < jan ? localDate(d) : jan }); const [to, setTo] = useState(localDate()); const [months, setMonths] = useState('1')
   const [only, setOnly] = useState(false); const [rows, setRows] = useState<SO[] | null>(null); const [err, setErr] = useState('')
   useEffect(() => { api<Supplier[]>('/suppliers').then(setSuppliers) }, [])
   useEffect(() => { setNo(dealerNo(suppliers.find(x => x.id === sid))) }, [sid, suppliers])

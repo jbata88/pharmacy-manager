@@ -3,7 +3,7 @@ import { api, ApiError, dmy, jod, localDate, toFils, type Product, type Purchase
 import { useAuth } from '../auth'
 import QuickProduct from '../components/QuickProduct'
 import { DealerFields, DocFooter, DocHead, EntryRow, ExpiryInput, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
-import { useDraft } from '../components/draft'
+import { GONE_MSG, refreshKept, useDraft } from '../components/draft'
 
 type Line = { product: Product; unitId: number; qty: number; bonus: number; cost: string; batch: string; expiry: string; price: string; disc: string }
 const COLS = 13
@@ -19,11 +19,12 @@ export default function Purchases() {
   const [allowNoExpiry, setAllowNoExpiry] = useDraft('purchase', 'allowNoExpiry', false)
   const codeRef = useRef<HTMLInputElement>(null); const table = useRef<HTMLTableElement>(null)
   const load = () => api<Purchase[]>('/purchases').then(setList)
+  // the date stays with an invoice that is being typed; an empty screen always starts on today
+  useEffect(() => { if (!lines.length && !invNo.trim()) setInvDate(localDate()) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   // kept lines: fetch each item again so stock and shelf prices are current
   useEffect(() => {
     if (!lines.length) return
-    Promise.all(lines.map(l => api<Product>(`/products/${l.product.id}`).catch(() => null)))
-      .then(fresh => setLines(ls => ls.map((l, i) => fresh[i] ? { ...l, product: fresh[i]! } : l)))
+    refreshKept(lines).then(r => { setLines(r.apply); if (r.dropped) setErr(GONE_MSG) })
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api<Supplier[]>('/suppliers').then(s => setSuppliers(s.filter(x => x.active))); load() }, [])
   const nextNo = (list[0]?.id ?? 0) + 1
@@ -43,6 +44,12 @@ export default function Purchases() {
     }
   }
   const notFound = (t: string) => { if (admin) setCreating(t); else setErr(`No item has the code ${t}. Ask an admin to add it.`) }
+  const autoCost = (l: Line, unitId: number) => {
+    const lc = l.product.last_cost_fils || l.product.cost_price_fils; const u = l.product.units.find(x => x.id === unitId)
+    return lc && u ? jod(Math.round(lc * u.factor)) : ''
+  }
+  // the price was filled in from the last cost: keep it right for the new unit; a typed price stays as typed
+  const setUnit = (i: number, l: Line, unitId: number) => upd(i, { unitId, ...(l.cost === autoCost(l, l.unitId) ? { cost: autoCost(l, unitId) } : {}) })
   const upd = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l))
   const lineTotal = (l: Line) => toFils(l.cost) * l.qty - toFils(l.disc)
   const total = lines.reduce((s, l) => s + lineTotal(l), 0)
@@ -58,7 +65,9 @@ export default function Purchases() {
   }, 0)
   const net = total - disc + (Number.isFinite(tax) ? tax : 0)
 
+  const busy = useRef(false)
   const save = async () => {
+    if (busy.current) return
     setErr(''); setSaved(null)
     if (!supplierId) return setErr('Choose the dealer (Dealer No or Dealer Name)')
     const noCost = lines.find(l => l.cost.trim() === '')
@@ -68,13 +77,14 @@ export default function Purchases() {
     const neg = lines.find(l => lineTotal(l) < 0)
     if (neg) return setErr(`${neg.product.name}: the discount is bigger than the line total`)
     if (!Number.isFinite(invDisc) || invDisc > total) return setErr('The invoice discount must be a number no bigger than the total')
+    busy.current = true
     try {
       const r = await api<Purchase>('/purchases', { body: {
         supplier_id: supplierId, invoice_no: invNo, invoice_date: invDate, notes: remark, payment_method: payment, discount_fils: invDisc,
         lines: lines.map(l => ({ product_id: l.product.id, unit_id: l.unitId, qty: l.qty, bonus_qty: l.bonus, unit_cost_fils: toFils(l.cost),
           discount_fils: toFils(l.disc), batch_no: l.batch, expiry_date: l.expiry || null, new_sell_price_fils: l.price ? toFils(l.price) : null })) } })
-      setSaved(r); setLines([]); setInvNo(''); setRemark(''); setDiscount(''); load(); codeRef.current?.focus()
-    } catch (x) { setErr((x as Error).message) }
+      setSaved(r); setLines([]); setInvNo(''); setRemark(''); setDiscount(''); setInvDate(localDate()); setPayment('credit'); setAllowNoExpiry(false); load(); codeRef.current?.focus()
+    } catch (x) { setErr((x as Error).message) } finally { busy.current = false }
   }
 
   return (
@@ -99,7 +109,7 @@ export default function Purchases() {
             return <tr key={i} className="line" data-pid={l.product.id}>
               <td className="muted small">{l.product.barcodes[0] ?? ''}</td>
               <td>{l.product.name}<div className="muted small">in stock {l.product.qty_on_hand} {l.product.base_unit_name}</div></td>
-              <td><select className="g-in" value={l.unitId} onChange={e => upd(i, { unitId: +e.target.value })}>{l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
+              <td><select className="g-in" value={l.unitId} onChange={e => setUnit(i, l, +e.target.value)}>{l.product.units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
               <td><GridQty value={l.qty} onChange={n => upd(i, { qty: n })} onScan={scan} /></td>
               <td><GridQty min={0} value={l.bonus} onChange={n => upd(i, { bonus: n })} /></td>
               <td><ExpiryInput value={l.expiry} onChange={v => upd(i, { expiry: v })} /></td>

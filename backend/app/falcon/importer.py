@@ -64,6 +64,12 @@ def unit_cost(it: dict) -> int:
     return 0
 
 
+def tax_rate(it: dict) -> int:
+    """Falcon's tax % in basis points. More than 100% is a typing mistake (it would multiply purchase totals): 0."""
+    bp = int(round((it.get("ExgPrc") or 0) * 100))
+    return bp if 0 <= bp <= 10_000 else 0
+
+
 def clean(s) -> str:
     return re.sub(r"\s+", " ", str(s or "")).strip()
 
@@ -141,6 +147,34 @@ class ItemIndex:
     def codes_for(self, code: str) -> list[str]:
         out = ([] if code.startswith("name:") else [code]) + self.others.get(code, [])
         return [c for c in dict.fromkeys(out) if c and len(c) <= 64]
+
+
+TABLES = ("Item_Card", "ITEMSWICH", "QDP_S", "AcctsA", "Dealer", "Header_S", "TransActn_S", "Uhead")
+
+
+def check_dump(dump: Dump) -> dict:
+    """Look at a backup before anything is cleared. Returns {"problem": text or "", "year", "items", "last_invoice"}."""
+    years = dump.year_schemas()
+    if not years:
+        return {"problem": "it has no Falcon year data"}
+    year = max(years)
+    # everything of the newest year is needed; of older years only the invoices (history)
+    need = [(years[year], t) for t in TABLES] + [(s, t) for s in years.values() for t in ("Header_S", "TransActn_S")]
+    broken = sorted({f"{s}.{t}" for s, t in need if (s, t) in dump.unreadable})
+    if broken:
+        return {"problem": "the file is damaged or was copied before the backup had finished (" + ", ".join(broken) + ")"}
+    missing = [t for t in ("Item_Card", "QDP_S", "Header_S", "TransActn_S") if (years[year], t) not in dump.index()]
+    if missing:
+        return {"problem": f"part of {year} is missing ({', '.join(missing)}); the backup may not have finished"}
+    n = dump.count(years[year], "Item_Card")
+    if n <= 0:
+        return {"problem": f"it has no items for {year}; the backup may not have finished"}
+    last = None
+    for y in sorted(years, reverse=True):
+        last = max((r["VHFDate"] for r in dump.rows(years[y], "Header_S") if r.get("VHFDate")), default=None)
+        if last:
+            break
+    return {"problem": "", "year": year, "items": n, "last_invoice": last.date() if last else None}
 
 
 def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
@@ -232,7 +266,10 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
             (by_barcode[c] for c in codes if c in by_barcode and id(by_barcode[c]) in preexisting), None)
         name = clean(it.get("ItemNameA")) or clean(it.get("ItemNameE")) or code
         cat = clean(it.get("Category")) or clean(it.get("Classification"))
-        tax_bp = int(round((it.get("ExgPrc") or 0) * 100))
+        tax_bp = tax_rate(it)
+        pct = it.get("ExgPrc") or 0
+        if pct and (pct < 1 or pct > 16):
+            rep.problem(code, name, f"tax {pct:g}% in Falcon looks wrong" + ("; imported as 0%" if pct and not tax_bp else ""))
         price = sale_price(it)
         if (it.get("SalePrice") or 0) and not price:
             rep.problem(code, name, f"shelf price in Falcon looks wrong ({it['SalePrice']:g} JOD); imported with no price")
@@ -300,7 +337,8 @@ def run(db: Session, dump: Dump, *, history: bool = True, log=print) -> Report:
 
     # Opening stock is dated the first moment after the backup's last day (go-live on 1 Jan: 2027-01-01 00:00),
     # so it belongs to the new year and not to the year Falcon closed.
-    opened_at = dt.datetime.combine(stock_date + dt.timedelta(days=1), dt.time(0, 0))
+    # Never in the future: if Falcon was still used after midnight, or an invoice has a mistyped date, it is today.
+    opened_at = dt.datetime.combine(min(stock_date + dt.timedelta(days=1), dt.date.today()), dt.time(0, 0))
     rep.opening_at = opened_at.isoformat(sep=" ")
     tot = Counter()
     for code, it in items.items():
@@ -523,7 +561,7 @@ def fill_taxes(db: Session, dump: Dump) -> dict:
         it = items.get(p.legacy_id[len(SOURCE) + 1:])
         if it is None:
             continue
-        bp = int(round((it.get("ExgPrc") or 0) * 100))
+        bp = tax_rate(it)
         if p.id in edited:
             kept += 1
         elif p.tax_rate_bp != bp:

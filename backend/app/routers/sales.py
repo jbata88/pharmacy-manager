@@ -2,7 +2,7 @@ from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..days import require_open
 from ..codes import product_ids_for_code
@@ -10,7 +10,7 @@ from ..db import get_db
 from ..models import AuditLog, Barcode, CashTally, Product, ProductUnit, Sale, SaleLine, User
 from ..schemas import PaymentChange, PaymentChangeIn, SaleIn, SaleLineOut, SaleOut
 from ..security import admin_user, audit, current_user
-from ..stock import allocate_fefo, move, tax_included
+from ..stock import allocate_fefo, move, one_at_a_time, tax_included
 
 router = APIRouter(prefix="/api/sales", tags=["sales"])
 
@@ -45,6 +45,7 @@ def sale_out(s: Sale, matched: set[int] = frozenset(), changes: list[PaymentChan
 
 
 @router.post("", response_model=SaleOut)
+@one_at_a_time
 def create_sale(body: SaleIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_open(db)
     sale = Sale(user_id=user.id, payment_method=body.payment_method, customer_name=body.customer_name.strip(),
@@ -87,25 +88,53 @@ def create_sale(body: SaleIn, user: User = Depends(current_user), db: Session = 
     return sale_out(sale)
 
 
+def _filters(date_from: date | None, date_to: date | None, q: str):
+    """(conditions on Sale, select of the matching product ids or None) for Sales history."""
+    conds, matching = [], None
+    if date_from:
+        conds.append(Sale.created_at >= datetime.combine(date_from, time.min))
+    if date_to:
+        conds.append(Sale.created_at <= datetime.combine(date_to, time.max))
+    if q.strip():
+        like = f"%{q.strip()}%"
+        matching = select(Product.id).where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
+                                                Product.id.in_(product_ids_for_code(q))))
+        conds.append(Sale.id.in_(select(SaleLine.sale_id).where(SaleLine.product_id.in_(matching))))
+    return conds, matching
+
+
+@router.get("/totals")
+def sales_totals(date_from: date | None = None, date_to: date | None = None, q: str = "",
+                 _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Totals of every sale that Sales history would list for these filters (the list itself shows only the newest)."""
+    conds, matching = _filters(date_from, date_to, q)
+    done = (*conds, Sale.status == "completed")
+    by = {m: 0 for m in ("cash", "card", "credit")}
+    count = total = tax = 0
+    for m, n, amt, tx in db.execute(select(Sale.payment_method, func.count(Sale.id), func.sum(Sale.total_fils),
+                                           func.sum(Sale.tax_fils)).where(*done).group_by(Sale.payment_method)):
+        by[m] = amt or 0
+        count, total, tax = count + n, total + (amt or 0), tax + (tx or 0)
+    qty = value = 0
+    if matching is not None:
+        qty, value = db.execute(select(func.coalesce(func.sum(SaleLine.base_qty), 0), func.coalesce(func.sum(SaleLine.line_total_fils), 0))
+                                .join(Sale, Sale.id == SaleLine.sale_id).where(*done, SaleLine.product_id.in_(matching))).one()
+    return {"rows": db.scalar(select(func.count(Sale.id)).where(*conds)) or 0, "count": count, "total_fils": total,
+            "tax_fils": tax, "by_payment_fils": by, "matched_qty": qty, "matched_fils": value}
+
+
 @router.get("", response_model=list[SaleOut])
 def list_sales(day: date | None = None, date_from: date | None = None, date_to: date | None = None,
                q: str = "", limit: int = 200, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Sales, newest first. `day` or `date_from`/`date_to` limit the dates; `q` keeps only sales that
     contain a product whose name, scientific name or barcode matches."""
-    stmt = select(Sale)
-    matched: set[int] = set()
     if day:
         date_from = date_to = day
-    if date_from:
-        stmt = stmt.where(Sale.created_at >= datetime.combine(date_from, time.min))
-    if date_to:
-        stmt = stmt.where(Sale.created_at <= datetime.combine(date_to, time.max))
-    if q.strip():
-        like = f"%{q.strip()}%"
-        matching = select(Product.id).where(or_(Product.name.ilike(like), Product.generic_name.ilike(like),
-                                                Product.id.in_(product_ids_for_code(q))))
-        stmt = stmt.where(Sale.id.in_(select(SaleLine.sale_id).where(SaleLine.product_id.in_(matching))))
-        matched = set(db.scalars(matching).all())
+    conds, matching = _filters(date_from, date_to, q)
+    matched = set(db.scalars(matching).all()) if matching is not None else set()
+    stmt = select(Sale).where(*conds).options(
+        selectinload(Sale.user), selectinload(Sale.lines).selectinload(SaleLine.product),
+        selectinload(Sale.lines).selectinload(SaleLine.unit), selectinload(Sale.lines).selectinload(SaleLine.batch))
     sales = db.scalars(stmt.order_by(Sale.id.desc()).limit(min(limit, 1000))).all()
     changes = payment_changes(db, sales)
     return [sale_out(s, matched, changes.get(s.id, ())) for s in sales]
@@ -113,19 +142,11 @@ def list_sales(day: date | None = None, date_from: date | None = None, date_to: 
 
 @router.get("/summary/today")
 def today_summary(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    start = datetime.combine(date.today(), time.min)
-    count, total, tax = db.execute(
-        select(func.count(Sale.id), func.coalesce(func.sum(Sale.total_fils), 0), func.coalesce(func.sum(Sale.tax_fils), 0))
-        .where(Sale.created_at >= start, Sale.status == "completed")).one()
-    cost = db.scalar(select(func.coalesce(func.sum(SaleLine.cost_fils), 0)).join(Sale)
-                     .where(Sale.created_at >= start, Sale.status == "completed"))
-    by_payment = {m: 0 for m in ("cash", "card", "credit")}
-    for method, amount in db.execute(select(Sale.payment_method, func.sum(Sale.total_fils))
-                                     .where(Sale.created_at >= start, Sale.status == "completed")
-                                     .group_by(Sale.payment_method)):
-        by_payment[method] = amount
-    return {"sales_count": count, "total_fils": total, "tax_fils": tax, "gross_profit_fils": total - tax - cost,
-            "by_payment_fils": by_payment}
+    from ..days import summarize
+    s = summarize(db, date.today())  # the same figures as Close day (profit is after returns)
+    return {"sales_count": s["sales_count"], "total_fils": s["total_fils"], "tax_fils": s["tax_fils"],
+            "gross_profit_fils": s["gross_profit_fils"],
+            "by_payment_fils": {"cash": s["cash_fils"], "card": s["card_fils"], "credit": s["credit_fils"]}}
 
 
 @router.get("/{sale_id}", response_model=SaleOut)
@@ -159,6 +180,7 @@ def change_payment(sale_id: int, body: PaymentChangeIn, admin: User = Depends(ad
 
 
 @router.post("/{sale_id}/void", response_model=SaleOut)
+@one_at_a_time
 def void_sale(sale_id: int, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
     """Cancel a sale entered by mistake: stock goes back to the same batches."""
     s = db.get(Sale, sale_id)

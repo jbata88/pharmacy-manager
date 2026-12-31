@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..codes import product_ids_for_code
 from ..db import get_db
-from ..models import Barcode, Batch, Product, ProductUnit, PurchaseLine, SaleLine, User
+from ..models import Barcode, Batch, Product, ProductUnit, PurchaseLine, SaleLine, StockDocLine, User
 from ..schemas import ProductIn, ProductOut
 from ..security import admin_user, audit, current_user
-from ..stock import last_costs
+from ..stock import last_costs, one_at_a_time
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
@@ -36,7 +36,10 @@ def to_out(db: Session, p: Product) -> ProductOut:
     })
 
 
-def _validate(body: ProductIn) -> None:
+def _validate(db: Session, body: ProductIn) -> None:
+    from ..models import Supplier
+    if body.supplier_id and not db.get(Supplier, body.supplier_id):
+        raise HTTPException(400, "Choose the dealer (Dealer No or Dealer Name)")
     if sum(1 for u in body.units if u.factor == 1) != 1:
         raise HTTPException(400, "Exactly one unit must have factor 1 (the base unit)")
     names = [u.name.strip().lower() for u in body.units]
@@ -57,7 +60,7 @@ def _set_barcodes(db: Session, p: Product, codes: list[str], qr_codes: list[str]
         raise HTTPException(409, f"Barcode {taken.code} already belongs to another product")
     keep = {b.code: b for b in p.barcodes}
     out = []
-    for c in sorted(kinds):
+    for c in kinds:  # in the order typed: the first one is the item's main code
         b = keep.get(c) or Barcode(code=c)
         b.kind = kinds[c]
         out.append(b)
@@ -148,7 +151,7 @@ def alternatives(product_id: int, _: User = Depends(current_user), db: Session =
 
 @router.post("", response_model=ProductOut)
 def create_product(body: ProductIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
-    _validate(body)
+    _validate(db, body)
     data = body.model_dump(exclude={"units", "barcodes", "qr_codes"})
     p = Product(**data, units=[ProductUnit(name=u.name.strip(), factor=u.factor, sell_price_fils=u.sell_price_fils)
                                for u in body.units])
@@ -167,7 +170,7 @@ def update_product(product_id: int, body: ProductIn, admin: User = Depends(admin
     p = db.get(Product, product_id)
     if not p:
         raise HTTPException(404, "Product not found")
-    _validate(body)
+    _validate(db, body)
     changes = []
     for k, v in body.model_dump(exclude={"units", "barcodes", "qr_codes"}).items():
         if getattr(p, k) != v:
@@ -183,7 +186,8 @@ def update_product(product_id: int, body: ProductIn, admin: User = Depends(admin
     for uid, unit in existing.items():
         if uid not in incoming_ids:
             used = db.scalar(select(func.count()).select_from(SaleLine).where(SaleLine.unit_id == uid)) or \
-                db.scalar(select(func.count()).select_from(PurchaseLine).where(PurchaseLine.unit_id == uid))
+                db.scalar(select(func.count()).select_from(PurchaseLine).where(PurchaseLine.unit_id == uid)) or \
+                db.scalar(select(func.count()).select_from(StockDocLine).where(StockDocLine.unit_id == uid))
             if used:
                 raise HTTPException(400, f"Unit '{unit.name}' is used in past invoices and cannot be removed")
             p.units.remove(unit)
@@ -193,7 +197,8 @@ def update_product(product_id: int, body: ProductIn, admin: User = Depends(admin
             unit = existing[u.id]
             if unit.factor != u.factor and (
                     db.scalar(select(func.count()).select_from(PurchaseLine).where(PurchaseLine.unit_id == unit.id))
-                    or db.scalar(select(func.count()).select_from(SaleLine).where(SaleLine.unit_id == unit.id))):
+                    or db.scalar(select(func.count()).select_from(SaleLine).where(SaleLine.unit_id == unit.id))
+                    or db.scalar(select(func.count()).select_from(StockDocLine).where(StockDocLine.unit_id == unit.id))):
                 raise HTTPException(400, f"Unit '{unit.name}' is used in past invoices; its size cannot change")
             if unit.sell_price_fils != u.sell_price_fils:
                 changes.append(f"price {unit.name}: {unit.sell_price_fils} -> {u.sell_price_fils}")
@@ -264,7 +269,6 @@ def save_prices(rows: list[PriceRowIn], admin: User = Depends(admin_user), db: S
 @router.delete("/{product_id}")
 def delete_product(product_id: int, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
     """Delete an item that was never used. An item with stock or history is made inactive instead."""
-    from ..models import StockDocLine
     p = db.get(Product, product_id)
     if not p:
         raise HTTPException(404, "Product not found")
@@ -295,6 +299,7 @@ class SplitIn(BaseModel):
 
 
 @router.post("/{product_id}/split")
+@one_at_a_time
 def split_boxes(product_id: int, body: SplitIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Open boxes and sell them by the strip (F3 on the Sales screen).
 
@@ -302,7 +307,7 @@ def split_boxes(product_id: int, body: SplitIn, user: User = Depends(current_use
     from now on its stock, its history (sales, purchases, returns, vouchers) and its costs are counted
     in strips, with Box = `strips_per_box` strips. An item that already has strips needs no change;
     the opening is only noted in the stock history."""
-    from ..models import StockDocLine, StockMovement
+    from ..models import StockMovement
     p = db.get(Product, product_id)
     if not p:
         raise HTTPException(404, "Product not found")
