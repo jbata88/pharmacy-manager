@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, fmtTime, jod, localDate, PAYMENT_LABELS, type Sale } from '../api'
 import { useAuth } from '../auth'
 
+type Totals = { rows: number; count: number; total_fils: number; tax_fils: number; by_payment_fils: Record<string, number>; matched_qty: number; matched_fils: number }
 const iso = (d: Date) => localDate(d)
 
 export default function SalesHistory() {
@@ -10,6 +11,7 @@ export default function SalesHistory() {
   const [from, setFrom] = useState(today); const [to, setTo] = useState(today); const [q, setQ] = useState('')
   const [list, setList] = useState<Sale[]>([]); const [open, setOpen] = useState<number | null>(null); const [err, setErr] = useState('')
   const [edit, setEdit] = useState<{ id: number; method: string } | null>(null); const [msg, setMsg] = useState<string[]>([])
+  const [tot, setTot] = useState<Totals | null>(null); const asked = useRef(0)
   const label = (m: string) => PAYMENT_LABELS[m] ?? m
 
   const load = () => {
@@ -17,7 +19,9 @@ export default function SalesHistory() {
     if (from) params.set('date_from', from)
     if (to) params.set('date_to', to)
     if (q.trim()) params.set('q', q.trim())
-    return api<Sale[]>(`/sales?${params}`).then(setList)
+    const n = ++asked.current  // a slow answer for earlier dates must not replace a newer one
+    return Promise.all([api<Sale[]>(`/sales?${params}`), api<Totals>(`/sales/totals?${params}`)])
+      .then(([l, t]) => { if (n === asked.current) { setList(l); setTot(t) } }).catch(x => { if (n === asked.current) setErr((x as Error).message) })
   }
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t) }, [from, to, q])
 
@@ -25,9 +29,6 @@ export default function SalesHistory() {
   // The server marks lines whose item matched the search (by name, scientific name or barcode).
   const matched = new Set(term ? list.flatMap(s => s.lines.filter(l => l.matched).map(l => l.product_name)) : [])
   const matches = (name: string) => matched.has(name)
-  const done = list.filter(s => s.status === 'completed')
-  // When searching, also total just the matching item lines (quantity sold and value).
-  const matchLines = term ? done.flatMap(s => s.lines.filter(l => l.matched)) : []
   const quick = (days: number) => { const d = new Date(); d.setDate(d.getDate() - days); setFrom(days < 0 ? '' : iso(d)); setTo(days < 0 ? '' : today) }
 
   const voidSale = async (id: number) => {
@@ -62,13 +63,14 @@ export default function SalesHistory() {
         <button type="button" onClick={() => quick(-1)}>All dates</button>
       </div>
       <div className="row">
-        <span>{done.length} sales · {jod(done.reduce((s, x) => s + x.total_fils, 0))} JOD · tax {jod(done.reduce((s, x) => s + x.tax_fils, 0))} JOD</span>
+        <span>{tot?.count ?? 0} sales · {jod(tot?.total_fils ?? 0)} JOD · tax {jod(tot?.tax_fils ?? 0)} JOD</span>
         {Object.entries(PAYMENT_LABELS).map(([k, label]) => {
-          const t = done.filter(x => x.payment_method === k).reduce((s, x) => s + x.total_fils, 0)
+          const t = tot?.by_payment_fils[k] ?? 0
           return t ? <span key={k} className="tag">{label}: {jod(t)} JOD</span> : null
         })}
-        {term && <span className="tag">Matching items sold: {matchLines.reduce((s, l) => s + l.base_qty, 0)} (smallest unit) · {jod(matchLines.reduce((s, l) => s + l.line_total_fils, 0))} JOD</span>}
+        {term && <span className="tag">Matching items sold: {tot?.matched_qty ?? 0} (smallest unit) · {jod(tot?.matched_fils ?? 0)} JOD</span>}
       </div>
+      {tot && tot.rows > list.length && <p className="muted small">{`The list shows the newest ${list.length} of ${tot.rows} sales. The totals above count all of them.`}</p>}
       {err && <div className="error">{err}</div>}
       {msg.length > 0 && <div className="ok">{msg.map(m => <div key={m}>{m}</div>)}</div>}
       <table><thead><tr><th>#</th><th>Time</th><th>Items</th><th>By</th><th>Payment</th><th className="num">Total (JOD)</th><th>Status</th><th /></tr></thead>

@@ -3,7 +3,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text, select
@@ -16,6 +16,21 @@ from .security import admin_user, audit, current_user, hash_password, signed_in_
 from fastapi import Depends
 
 STATIC_DIR = Path(__file__).parent / "static"
+
+
+# Kept here (not on the models) so databases made by older versions get them too.
+INDEXES = {
+    "ix_legacy_product_kind_date": "legacy_history (product_id, kind, doc_date)",
+    "ix_legacy_supplier": "legacy_history (supplier_id)",
+    "ix_sale_lines_sale": "sale_lines (sale_id)", "ix_sale_lines_product": "sale_lines (product_id)",
+    "ix_sale_lines_batch": "sale_lines (batch_id)",
+    "ix_purchase_lines_invoice": "purchase_lines (invoice_id)", "ix_purchase_lines_product": "purchase_lines (product_id)",
+    "ix_purchase_lines_batch": "purchase_lines (batch_id)",
+    "ix_purchase_invoices_created": "purchase_invoices (created_at)", "ix_purchase_invoices_supplier": "purchase_invoices (supplier_id)",
+    "ix_doc_lines_product": "stock_doc_lines (product_id)", "ix_doc_lines_batch": "stock_doc_lines (batch_id)",
+    "ix_barcodes_product": "barcodes (product_id)", "ix_barcodes_lower": "barcodes (lower(code))",
+    "ix_batches_supplier": "batches (supplier_id)", "ix_audit_action": "audit_log (action, entity_id)",
+}
 
 
 def init_db() -> None:
@@ -32,7 +47,8 @@ def init_db() -> None:
                 if parse(b.code) and len(b.code.strip()) > 16:
                     b.kind = "qr"
         db.commit()
-        db.execute(text('CREATE INDEX IF NOT EXISTS ix_legacy_product_kind_date ON legacy_history (product_id, kind, doc_date)'))
+        for name, on in INDEXES.items():
+            db.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {on}"))
         from .stock import backfill_supplier_codes
         backfill_supplier_codes(db)
         db.commit()
@@ -88,4 +104,7 @@ if STATIC_DIR.exists():
         f = (STATIC_DIR / path).resolve()
         if path and f.is_file() and f.is_relative_to(STATIC_DIR.resolve()):
             return FileResponse(f)
-        return FileResponse(STATIC_DIR / "index.html")
+        if path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        # always ask again, so an updated program is shown at once and not an old page kept by the browser
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})

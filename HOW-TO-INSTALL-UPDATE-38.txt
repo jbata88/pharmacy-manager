@@ -1,0 +1,27 @@
+Update 38: fixes from the check before go-live
+(includes updates 7-37)
+=============================================
+
+It can be installed BEFORE or AFTER the Falcon go-live import. It does not change saved sales, stock or items.
+Best before the import: golive_falcon then checks the Falcon backup before it clears anything.
+Install it on top of any update from 6 to 37, or any full package. No internet is needed.
+
+1. In Pharmacy Manager click "Shut down app".
+2. Open this zip and copy the "pharmacy-manager" folder inside it.
+3. Paste it into the folder that holds your pharmacy-manager folder (on the pharmacy PC: C:\Pharmacy Inventory).
+4. When Windows asks, choose "Replace the files in the destination".
+5. Start Pharmacy Manager as usual. If the app is already full of data, the first start may take a little longer.
+
+What's fixed
+- golive_falcon: a damaged, half-copied or wrong backup is refused before anything is cleared. It shows the date of the
+  last Falcon invoice and warns when the backup is old. A zip is always unpacked again, never an older copy.
+- Purchase: the date starts on today and goes back to today after each save. Changing box/strip corrects the filled-in price.
+- Sales, Purchase, Returns, Vouchers: pressing Save twice saves once; two people saving together cannot mix up the stock;
+  unsaved lines of practice items no longer come back as other items or leave a blank screen.
+- Sales: an item with no price is marked "no price".
+- Sales history: the totals count every sale, not only the 500 listed.
+- Z-report shows returns and cash refunded. Margin and Top sellers take returns off.
+- Reorder and Dead stock count the Falcon sales.
+- Suppliers: dealers with Falcon history can be deactivated. A refused save keeps what you typed.
+- Item card: Dealer No is the dealer's own number.
+- Daily Transactions, Suggested Order and the reports are much faster with a full year of data.

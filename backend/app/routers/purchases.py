@@ -9,7 +9,7 @@ from ..db import get_db
 from ..models import Batch, Product, ProductUnit, PurchaseInvoice, PurchaseLine, Supplier, User
 from ..schemas import PurchaseIn, PurchaseLineOut, PurchaseOut
 from ..security import audit, current_user
-from ..stock import move
+from ..stock import move, one_at_a_time
 
 router = APIRouter(prefix="/api/purchases", tags=["purchases"])
 
@@ -29,6 +29,7 @@ def purchase_out(inv: PurchaseInvoice, warnings: list[str] | None = None) -> Pur
 
 
 @router.post("", response_model=PurchaseOut)
+@one_at_a_time
 def create_purchase(body: PurchaseIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not db.get(Supplier, body.supplier_id):
         raise HTTPException(404, "Supplier not found")

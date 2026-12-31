@@ -81,12 +81,16 @@ export function focusLastLine(table: RefObject<HTMLTableElement>, index?: number
  *  the quantity is kept and the code is handed to onScan as a new item. */
 export function GridQty({ value, onChange, min = 1, onScan }: { value: number; onChange: (n: number) => void; min?: number; onScan?: (code: string) => void }) {
   const [text, setText] = useState(String(value))
+  const raw = useRef('')  // every key as scanned: a QR code has letters (batch no.) that the number box does not show
   useEffect(() => { setText(String(value)) }, [value])
   const commit = () => { const n = Number(text); if (text !== '' && Number.isInteger(n) && n >= min && n < 100000) onChange(n); else setText(String(value)) }
   return <input className="g-in num" data-nav inputMode="numeric" autoComplete="off" value={text}
-    onFocus={e => e.target.select()} onChange={e => setText(e.target.value.replace(/[^\d]/g, ''))} onBlur={commit}
+    onFocus={e => { raw.current = ''; e.target.select() }} onChange={e => setText(e.target.value.replace(/[^\d]/g, ''))} onBlur={commit}
     onKeyDown={e => {
-      if (e.key === 'Enter' && onScan && text.length >= 6) { e.preventDefault(); e.stopPropagation(); const c = text; setText(String(value)); onScan(c); return }
+      if (e.ctrlKey && e.key === ']') raw.current += '\x1d'
+      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) raw.current += e.key
+      else if (e.key === 'Backspace' || e.key === 'Delete' || e.key.startsWith('Arrow')) raw.current = ''
+      if (e.key === 'Enter' && onScan && text.length >= 6) { e.preventDefault(); e.stopPropagation(); const c = raw.current.replace(/\D/g, '') === text ? raw.current : text; raw.current = ''; setText(String(value)); onScan(c); return }
       if (e.key === 'Enter') commit()
       if (e.key === 'ArrowUp') { e.preventDefault(); onChange(value + 1) }
       if (e.key === 'ArrowDown') { e.preventDefault(); onChange(Math.max(min, value - 1)) }
@@ -206,17 +210,17 @@ export function FillerRows({ have, cols, min = 8 }: { have: number; cols: number
 }
 
 /** Dealer No + Dealer Name, kept in step. Typing a dealer number and Enter picks that dealer. */
-export function DealerFields({ suppliers, value, onChange, inline = true }: { suppliers: Supplier[]; value: number; onChange: (id: number) => void; inline?: boolean }) {
+export function DealerFields({ suppliers, value, onChange, inline = true, label = 'Dealer Name', none = 'Choose…' }: { suppliers: Supplier[]; value: number; onChange: (id: number) => void; inline?: boolean; label?: string; none?: string }) {
   const cur = () => dealerNo(suppliers.find(x => x.id === value))
   const [no, setNo] = useState(cur())
   useEffect(() => { setNo(cur()) }, [value, suppliers])  // eslint-disable-line react-hooks/exhaustive-deps
   const no_ = <label className="f-field"><span>Dealer No</span>
     <input className="f-short" value={no} onChange={e => setNo(e.target.value.replace(/[^\d]/g, ''))}
-      onBlur={() => { const s = findDealer(suppliers, no); if (s) onChange(s.id); else setNo(cur()) }}
+      onBlur={() => { const s = findDealer(suppliers, no); if (s) onChange(s.id); else if (!no.trim()) onChange(0); else setNo(cur()) }}
       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} /></label>
-  const name = <label className="f-field wide"><span>Dealer Name</span>
+  const name = <label className="f-field wide"><span>{label}</span>
     <select value={value} onChange={e => onChange(+e.target.value)}>
-      <option value={0}>Choose…</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      <option value={0}>{none}</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
   return inline ? <>{no_}{name}</> : <div className="f-stack">{no_}{name}</div>
 }
 

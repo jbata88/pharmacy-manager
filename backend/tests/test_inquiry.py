@@ -109,7 +109,7 @@ def test_qr_code_and_barcode_both_find_the_item(client, admin, setup):
     qr = "0108000000000017172805311" + "0B77\x1d21SN0001"  # GTIN of 8000000000017, expiry 31/05/2028, batch B77
     p = client.post("/api/products", headers=admin, json={"name": "Voltfast", "units": unit, "barcodes": ["V", "8000000000017"],
                                                           "qr_codes": [qr]}).json()
-    assert p["barcodes"] == ["8000000000017", "V"] and p["qr_codes"] == [qr]
+    assert p["barcodes"] == ["V", "8000000000017"] and p["qr_codes"] == [qr]
     names = lambda code: [x["name"] for x in client.get(f"/api/products/code/{quote(code, safe='')}", headers=admin).json()]  # noqa: E731
     assert names(qr) == ["Voltfast"]                        # the saved QR
     other_pack = "]d2010800000000001717290228" + "10C12\x1d21SN0002"   # another pack: other expiry, batch and serial

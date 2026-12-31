@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
+import ErrorBoundary from './components/ErrorBoundary'
 import { LangSwitch } from './components/LangSwitch'
 import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
@@ -126,7 +127,7 @@ export default function App() {
       </nav>
       <main>
         {admin && backupWarning && <div className="error">Backup problem: {backupWarning} <NavLink to="/backup">Open Backup page</NavLink></div>}
-        <Routes>
+        <ErrorBoundary resetKey={location.pathname}><Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/sale" element={<SalePage />} />
           <Route path="/sales" element={<SalesHistory />} />
@@ -153,8 +154,8 @@ export default function App() {
           <Route path="/backup" element={admin ? <Backup /> : <Navigate to="/" />} />
           <Route path="/password" element={<ChangePassword />} />
           <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-        {inquiry !== null && <InquiryPopup pid={inquiry} onClose={closeInquiry} />}
+        </Routes></ErrorBoundary>
+        {inquiry !== null && <ErrorBoundary resetKey={String(inquiry)}><InquiryPopup pid={inquiry} onClose={closeInquiry} /></ErrorBoundary>}
         <StatusBar user={user.full_name || user.username} />
       </main>
     </div>

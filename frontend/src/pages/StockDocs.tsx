@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, ApiError, dmy, dmyhm, jod, localDate, spread, taxIncluded, toFils, type Batch, type Product, type Sold, type StockDoc, type Supplier } from '../api'
 import { useAuth } from '../auth'
 import { DealerFields, DocFooter, DocHead, EntryRow, ExpiryInput, FillerRows, GridMoney, GridQty, ModeRadio, focusLastLine, gridEnter, type SearchMode } from '../components/falcon'
-import { useDraft } from '../components/draft'
+import { GONE_MSG, refreshKept, useDraft } from '../components/draft'
 
 type Kind = 'sale_return' | 'purchase_return' | 'stock_in' | 'stock_out'
 type Line = { product: Product; unitId: number; qty: number; bonus: number; expiry: string; batchId: number; price: string; batches: Batch[]; sale?: Sold }
@@ -42,8 +42,20 @@ export default function StockDocs({ kind: fixedKind }: { kind: 'sale_return' | '
   useEffect(() => {
     if (kind === 'sale_return' && lines.some(l => !l.sale)) { setLines(ls => ls.filter(l => l.sale)); return }
     if (!lines.length) return
-    Promise.all(lines.map(l => Promise.all([api<Product>(`/products/${l.product.id}`), api<Batch[]>(`/stock/batches?product_id=${l.product.id}`)]).catch(() => null)))
-      .then(fresh => setLines(ls => ls.map((l, i) => fresh[i] ? { ...l, product: fresh[i]![0], batches: fresh[i]![1] } : l)))
+    const ids = [...new Set(lines.map(l => l.product.id))]
+    Promise.all([refreshKept(lines), Promise.all(ids.map(id => api<Batch[]>(`/stock/batches?product_id=${id}`).then(b => [id, b] as const).catch(() => [id, null] as const)))])
+      .then(([r, found]) => {
+        const batches = new Map(found)
+        const live = (l: Line): Line | null => {
+          const b = batches.get(l.product.id)
+          if (!b || l.sale) return l
+          if (!cfg.out) return { ...l, batches: b }
+          if (!b.length) return null  // nothing left to send out
+          return { ...l, batches: b, batchId: b.some(x => x.id === l.batchId) ? l.batchId : b[0].id }
+        }
+        setLines(ls => r.apply(ls).map(live).filter((l): l is Line => l !== null))
+        if (r.dropped) setErr(GONE_MSG)
+      })
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (kind === 'purchase_return') api<Supplier[]>('/suppliers').then(s => setSuppliers(s.filter(x => x.active))) }, [kind])
 
@@ -101,20 +113,23 @@ export default function StockDocs({ kind: fixedKind }: { kind: 'sale_return' | '
   const shares = spread(discOk, totals)
   const tax = kind === 'sale_return' ? lines.reduce((s, l, i) => s + taxIncluded(totals[i] - shares[i], l.product.tax_rate_bp), 0) : undefined
 
+  const busy = useRef(false)
   const save = async () => {
+    if (busy.current) return
     setErr('')
     if (kind === 'purchase_return' && !supplierId) return setErr('Choose the dealer (Dealer No or Dealer Name)')
     const bad = lines.find(l => !Number.isFinite(toFils(l.price)))
     if (bad) return setErr(`Check the price of ${bad.product.name}`)
     if (!Number.isFinite(disc) || disc > total) return setErr('The discount must be a number no bigger than the total')
+    busy.current = true
     try {
       const d = await api<StockDoc>('/docs', { body: {
         kind, payment_method: payment, supplier_id: supplierId || null, party, original_no: origNo, notes: remark, discount_fils: discOk,
         lines: lines.map(l => ({ product_id: l.product.id, unit_id: l.unitId, qty: l.qty, bonus_qty: l.bonus, sale_line_id: l.sale?.sale_line_id ?? null,
           unit_price_fils: l.sale || l.price.trim() === '' ? null : toFils(l.price),
           expiry_date: cfg.out ? null : (l.expiry || null), batch_id: cfg.out ? (l.batchId || null) : null })) } })
-      setSaved(d); setLines([]); setSoldQ(''); setParty(''); setOrigNo(''); setRemark(''); setDiscount(''); load(); codeRef.current?.focus()
-    } catch (x) { setErr((x as Error).message) }
+      setSaved(d); setLines([]); setSoldQ(''); setParty(''); setOrigNo(''); setRemark(''); setDiscount(''); setPayment(cfg.pay[0]?.[0] ?? ''); load(); codeRef.current?.focus()
+    } catch (x) { setErr((x as Error).message) } finally { busy.current = false }
   }
 
   const COLS = cfg.bonus ? 9 : 8

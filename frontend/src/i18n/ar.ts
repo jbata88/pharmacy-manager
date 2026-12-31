@@ -987,6 +987,13 @@ const ar: Record<string, string> = {
 "This shift was already handed over. The hand-over record in Daily Inquiry keeps its original figures.": "تم تسليم هذه الوردية مسبقاً. يبقى سجل التسليم في الاستعلام اليومي بأرقامه الأصلية.",
 "This sale is void, so its payment cannot be changed": "هذه الفاتورة ملغاة، لذلك لا يمكن تغيير طريقة الدفع",
 "The sale already has this payment method": "الفاتورة مسجلة بطريقة الدفع هذه أصلاً",
+"no price": "بلا سعر",
+"Unsaved lines were removed because their items are no longer in the system.": "أزيلت أسطر غير محفوظة لأن أصنافها لم تعد موجودة في النظام.",
+"Pharmacy Manager is not answering. Start it again from the desktop shortcut, then check whether your last entry was saved before entering it again.": "البرنامج لا يستجيب. شغّله من جديد من أيقونة سطح المكتب، ثم تأكد هل حُفظ آخر إدخال قبل إدخاله مرة أخرى.",
+"This screen could not be shown": "تعذر عرض هذه الشاشة",
+"Your saved data is safe. Try again first. If it still does not open, clear the unsaved entries: this empties only invoices that were typed and not saved.": "بياناتك المحفوظة سليمة. حاول مرة أخرى أولاً. إن لم تفتح الشاشة، امسح الإدخالات غير المحفوظة: هذا يفرغ فقط الفواتير التي كُتبت ولم تُحفظ.",
+"Try again": "حاول مرة أخرى",
+"Clear unsaved entries": "مسح الإدخالات غير المحفوظة",
 "← All reports": "→ كل التقارير"
 }
 export default ar

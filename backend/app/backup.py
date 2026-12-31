@@ -11,6 +11,7 @@
 """
 import json
 import logging
+import secrets
 import shutil
 import sqlite3
 import tempfile
@@ -277,6 +278,9 @@ def wipe_data(keep_user_id: int, remove_other_users: bool) -> None:
         if remove_other_users:
             c.execute(text("DELETE FROM user_sessions WHERE user_id != :u"), {"u": keep_user_id})
             c.execute(text("DELETE FROM users WHERE id != :u"), {"u": keep_user_id})
+        # item numbers start again, so unsaved entries kept by the browser must not be matched to the new items
+        c.execute(text("DELETE FROM settings WHERE key = 'data_id'"))
+        c.execute(text("INSERT INTO settings (key, value) VALUES ('data_id', :v)"), {"v": secrets.token_hex(4)})
         try:
             c.execute(text("DELETE FROM sqlite_sequence"))  # numbering starts again at 1 (if used)
         except Exception:

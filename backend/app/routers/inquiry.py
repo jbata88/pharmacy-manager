@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
 from ..models import (Batch, CashTally, LegacyHistory, Product, ProductUnit, PurchaseInvoice, PurchaseLine, Sale, SaleLine,
@@ -74,7 +74,7 @@ def _since(db: Session, user_id: int) -> datetime:
 def tally_status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     since = _since(db, user.id)
     users = db.scalars(select(User).where(User.active.is_(True), User.id != user.id).order_by(User.username)).all()
-    return {"user_id": user.id, "user_name": _uname(user), "date": date.today(), "since": since,
+    return {"user_id": user.id, "user_name": _uname(user), "date": date.today(), "since": max(since, datetime.combine(date.today(), time.min)),
             **_user_cash(db, user.id, since, datetime.now()),
             "users": [{"id": u.id, "name": _uname(u), "username": u.username} for u in users]}
 
@@ -121,6 +121,12 @@ def tally_history(day: date | None = None, _: User = Depends(current_user), db: 
 
 # ---------------- Daily Transactions Report ----------------
 
+def _line_loads(lines, cls):
+    """Fetch the lines with their items, units and batches in a few queries instead of several per line."""
+    ln = selectinload(lines)
+    return (ln.selectinload(cls.product).selectinload(Product.barcodes), ln.selectinload(cls.unit), ln.selectinload(cls.batch))
+
+
 @router.get("/transactions")
 def transactions(kind: str = "all", date_from: date | None = None, date_to: date | None = None, use_dates: bool = True,
                  no_from: int | None = None, no_to: int | None = None, user_id: int | None = None,
@@ -139,7 +145,7 @@ def transactions(kind: str = "all", date_from: date | None = None, date_to: date
         return user_id is None or uid == user_id
 
     if kind in ("all", "sale"):
-        stmt = select(Sale).order_by(Sale.id)
+        stmt = select(Sale).order_by(Sale.id).options(selectinload(Sale.user), *_line_loads(Sale.lines, SaleLine))
         if use_dates:
             stmt = stmt.where(Sale.created_at >= start, Sale.created_at <= end)
         for s in db.scalars(stmt):
@@ -157,7 +163,7 @@ def transactions(kind: str = "all", date_from: date | None = None, date_to: date
                                    "disc_fils": round(l.unit_price_fils * l.base_qty / l.unit.factor) - l.line_total_fils,
                                    "net_fils": l.line_total_fils, "tax_pct": l.product.tax_rate_bp / 100} for l in s.lines]})
     if kind in ("all", "purchase"):
-        stmt = select(PurchaseInvoice).order_by(PurchaseInvoice.id)
+        stmt = select(PurchaseInvoice).order_by(PurchaseInvoice.id).options(selectinload(PurchaseInvoice.supplier), *_line_loads(PurchaseInvoice.lines, PurchaseLine))
         if use_dates:
             stmt = stmt.where(PurchaseInvoice.created_at >= start, PurchaseInvoice.created_at <= end)
         for p in db.scalars(stmt):
@@ -175,7 +181,8 @@ def transactions(kind: str = "all", date_from: date | None = None, date_to: date
                                    "tax_pct": l.product.tax_rate_bp / 100} for l in p.lines]})
     doc_kinds = [k for k in ("sale_return", "purchase_return", "stock_in", "stock_out") if kind in ("all", k)]
     if doc_kinds:
-        stmt = select(StockDoc).where(StockDoc.kind.in_(doc_kinds)).order_by(StockDoc.id)
+        stmt = (select(StockDoc).where(StockDoc.kind.in_(doc_kinds)).order_by(StockDoc.id)
+                .options(selectinload(StockDoc.supplier), selectinload(StockDoc.user), *_line_loads(StockDoc.lines, StockDocLine)))
         if use_dates:
             stmt = stmt.where(StockDoc.created_at >= start, StockDoc.created_at <= end)
         for d in db.scalars(stmt):
@@ -271,7 +278,11 @@ def sales_profit(date_from: date | None = None, date_to: date | None = None,
     write_offs = -int(db.execute(text("""SELECT COALESCE(SUM(m.qty * b.cost_per_base_fils), 0) FROM stock_movements m
         JOIN batches b ON b.id = m.batch_id WHERE m.kind = 'write_off' AND m.created_at BETWEEN :s AND :e"""),
         {"s": str(start), "e": str(end)}).scalar() or 0)
-    initial = _stock_value_at(db, start - timedelta(microseconds=1))
+    # opening stock entered (or copied from Falcon) inside the period is what the period started with
+    opening = db.execute(text("""SELECT COALESCE(SUM(m.qty * b.cost_per_base_fils), 0) FROM stock_movements m
+        JOIN batches b ON b.id = m.batch_id WHERE m.kind = 'opening' AND m.created_at BETWEEN :s AND :e"""),
+        {"s": str(start), "e": str(end)}).scalar() or 0
+    initial = _stock_value_at(db, start - timedelta(microseconds=1)) + int(opening)
     last = _stock_value_at(db, end)
     net_sales = sales - ret_sales
     net_cost = sales_cost - ret_cost
@@ -393,7 +404,8 @@ def suggested_order(supplier_id: int | None = None, date_from: date | None = Non
     monthly average and suggested order quantity. Quantities are in boxes (each item's largest unit).
     Sales copied from Falcon count too."""
     date_to = date_to or date.today()
-    date_from = date_from or date(date_to.year, 1, 1)
+    # from 1 January, but at least 90 days, or the monthly average is meaningless at the start of a year
+    date_from = date_from or min(date(date_to.year, 1, 1), date_to - timedelta(days=89))
     if date_from > date_to:
         raise HTTPException(400, "'Sold Items From Date' is after 'To Date'")
     year_start, prev_start, prev_end = date(date_to.year, 1, 1), date(date_to.year - 1, 1, 1), date(date_to.year - 1, 12, 31)
@@ -544,6 +556,10 @@ def order_prep(supplier_id: int, _: User = Depends(current_user), db: Session = 
     sold = dict(db.execute(select(SaleLine.product_id, func.sum(SaleLine.base_qty)).join(Sale, Sale.id == SaleLine.sale_id)
                            .where(Sale.status == "completed", SaleLine.product_id.in_(ids), func.date(Sale.created_at) >= str(since))
                            .group_by(SaleLine.product_id)).all())
+    # Falcon's sales in the same 30 days count too (boxes), so the column is right from the first day after go-live
+    falcon_sold = dict(db.execute(select(LegacyHistory.product_id, func.sum(LegacyHistory.qty))
+                                  .where(LegacyHistory.kind == "sale", LegacyHistory.product_id.in_(ids), LegacyHistory.doc_date >= since)
+                                  .group_by(LegacyHistory.product_id)).all())
     last_cost = {}
     for pid, cost, uf in db.execute(select(PurchaseLine.product_id, PurchaseLine.unit_cost_fils, ProductUnit.factor)
                                     .join(PurchaseInvoice).join(ProductUnit, ProductUnit.id == PurchaseLine.unit_id)
@@ -561,6 +577,6 @@ def order_prep(supplier_id: int, _: User = Depends(current_user), db: Session = 
                      "generic_name": p.generic_name, "unit": big.name if big else p.base_unit_name, "factor": f,
                      "stock": round(good.get(p.id, 0) / f, 2), "expired": round(expired.get(p.id, 0) / f, 2),
                      "nearest_expiry": nearest.get(p.id), "reorder_level": round(p.reorder_level / f, 2),
-                     "sold_30_days": round((sold.get(p.id) or 0) / f, 2), "cost_fils": cost_box,
+                     "sold_30_days": round((sold.get(p.id) or 0) / f + (falcon_sold.get(p.id) or 0), 2), "cost_fils": cost_box,
                      "price_fils": big.sell_price_fils if big else 0})
     return {"rows": rows}

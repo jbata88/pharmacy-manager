@@ -13,13 +13,13 @@ export default function Suppliers() {
   useEffect(() => { load() }, [])
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setErr(''); setMsg('')
-    try { await fn(); setMsg(done); load() } catch (x) { setErr((x as Error).message) }
+    try { await fn(); setMsg(done); load(); return true } catch (x) { setErr((x as Error).message); return false }
   }
   const save = (e: FormEvent) => {
     e.preventDefault()
     const body = { code: f.code, name: f.name, phone: f.phone, notes: f.notes, active: f.active }
     run(() => f.id ? api(`/suppliers/${f.id}`, { method: 'PUT', body }) : api('/suppliers', { body }),
-      f.id ? `Saved ${f.name.trim()}` : `Added ${f.name.trim()}`).then(() => setF(blank))
+      f.id ? `Saved ${f.name.trim()}` : `Added ${f.name.trim()}`).then(ok => { if (ok) setF(blank) })
   }
   const toggle = (s: Supplier) => run(() => api(`/suppliers/${s.id}`, { method: 'PUT', body: { code: s.code ?? '', name: s.name, phone: s.phone, notes: s.notes, active: !s.active } }),
     s.active ? `${s.name} deactivated: it no longer appears when entering purchases` : `${s.name} is active again`)
@@ -50,9 +50,8 @@ export default function Suppliers() {
           <td>{dealerNo(s)}</td><td>{s.name}</td><td>{s.phone}</td><td>{s.notes}</td><td className="num">{s.invoice_count ?? 0}</td><td>{s.active ? 'active' : 'deactivated'}</td>
           <td>{admin && <>
             <button className="link" onClick={() => { setErr(''); setMsg(''); setF({ id: s.id, code: s.code ?? '', name: s.name, phone: s.phone, notes: s.notes, active: s.active }); window.scrollTo(0, 0) }}>edit</button>{' '}
-            {s.invoice_count
-              ? <button className="link" title="Suppliers with invoices are kept for your records" onClick={() => toggle(s)}>{s.active ? 'deactivate' : 'activate'}</button>
-              : <button className="link bad-text" onClick={() => remove(s)}>delete</button>}
+            <button className="link" title="Suppliers with invoices are kept for your records" onClick={() => toggle(s)}>{s.active ? 'deactivate' : 'activate'}</button>
+            {!s.invoice_count && <>{' '}<button className="link bad-text" onClick={() => remove(s)}>delete</button></>}
           </>}</td></tr>)}</tbody></table>
       {shown.length === 0 && <div className="empty">No suppliers yet.</div>}
       <p className="muted small">A supplier with purchase invoices cannot be deleted, because those invoices must stay in your records and reports. Deactivate it instead: it is hidden from the Purchases screen, and you can activate it again later.</p>
