@@ -10,7 +10,8 @@ export type Product = {
 export type Supplier = { id: number; code?: string; name: string; phone: string; notes: string; active: boolean; invoice_count?: number }
 export type Batch = { id: number; product_id: number; product_name: string; batch_no: string; expiry_date: string | null; qty_on_hand: number; cost_per_base_fils: number; days_to_expiry: number | null }
 export type SaleLine = { id: number; product_id: number; product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; base_qty: number; unit_price_fils: number; line_total_fils: number; tax_fils: number; matched?: boolean }
-export type Sale = { id: number; user_name: string; customer_name: string; total_fils: number; discount_fils: number; tax_fils: number; payment_method: string; status: string; notes?: string; created_at: string; lines: SaleLine[] }
+export type PaymentChange = { user_name: string; from_method: string; to_method: string; changed_at: string }
+export type Sale = { id: number; user_name: string; customer_name: string; total_fils: number; discount_fils: number; tax_fils: number; payment_method: string; status: string; notes?: string; payment_changes?: PaymentChange[]; handed_over?: boolean; created_at: string; lines: SaleLine[] }
 export type Purchase = { id: number; supplier_name: string; invoice_no: string; invoice_date: string; total_fils: number; payment_method?: string; discount_fils?: number; tax_fils?: number; notes?: string; created_at: string; warnings: string[]; lines: { product_name: string; unit_name: string; batch_no: string; expiry_date: string | null; qty: number; bonus_qty: number; unit_cost_fils: number; line_total_fils: number }[] }
 
 const TOKEN_KEY = 'pharmacy_token'

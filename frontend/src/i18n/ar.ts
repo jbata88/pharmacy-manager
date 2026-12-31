@@ -982,6 +982,11 @@ const ar: Record<string, string> = {
 "· batch": "· تشغيلة",
 "· exp": "· انتهاء",
 "· expiry": "· الانتهاء",
+"(changed)": "(معدّلة)",
+"Change the payment method of this sale": "تغيير طريقة الدفع لهذه الفاتورة",
+"This shift was already handed over. The hand-over record in Daily Inquiry keeps its original figures.": "تم تسليم هذه الوردية مسبقاً. يبقى سجل التسليم في الاستعلام اليومي بأرقامه الأصلية.",
+"This sale is void, so its payment cannot be changed": "هذه الفاتورة ملغاة، لذلك لا يمكن تغيير طريقة الدفع",
+"The sale already has this payment method": "الفاتورة مسجلة بطريقة الدفع هذه أصلاً",
 "← All reports": "→ كل التقارير"
 }
 export default ar

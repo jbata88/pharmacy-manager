@@ -267,6 +267,21 @@ const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) re
     await pg.keyboard.press('F2'); await pg.waitForTimeout(900)
     const q = (await api(pg, '/products/code/N')).body[0].qty_on_hand; expect(q === after.qty_on_hand - 1, `after selling a strip ${q}`)
   })
+  await step('Sales', 'Sales history: admin changes a sale from cash to credit card and back; totals follow', async () => {
+    const sum = async () => (await api(pg, '/days/summary')).body
+    const s = (await api(pg, '/sales?limit=500')).body.find(x => x.status === 'completed' && x.payment_method === 'cash')
+    const a = await sum(); await go(pg, '/sales')
+    const row = pg.locator('tr.clickable').filter({ has: pg.locator(`xpath=./td[1][normalize-space()="${s.id}"]`) })
+    await row.locator('button.pay-change').click()
+    expect(await row.locator('button[data-f2]').isDisabled(), 'save enabled with nothing changed')
+    await row.locator('select').selectOption('card'); await shot(pg, 'en', 'sales-history-change-payment')
+    await pg.keyboard.press('F2'); await pg.waitForTimeout(900)
+    const b1 = await sum(); expect(b1.cash_fils === a.cash_fils - s.total_fils && b1.card_fils === a.card_fils + s.total_fils && b1.total_fils === a.total_fils, `day totals ${JSON.stringify([a, b1])}`)
+    await row.click(); await pg.waitForTimeout(300); await shot(pg, 'en', 'sales-history-payment-changed')
+    expect(await pg.locator('text=Payment changed from Cash to Credit card by').count() === 1, 'no change record')
+    await row.locator('button.pay-change').click(); await row.locator('select').selectOption('cash'); await row.locator('button[data-f2]').click(); await pg.waitForTimeout(900)
+    const c = await sum(); expect(c.cash_fils === a.cash_fils && c.card_fils === a.card_fils, 'not back to cash')
+  })
   await step('Sales', 'Sales history: find by item, admin voids a sale and stock comes back', async () => {
     const before = (await api(pg, '/products/code/N')).body[0].qty_on_hand
     await go(pg, '/sales'); await pg.click('button:has-text("Today")'); await pg.waitForTimeout(600); await shot(pg, 'en', 'sales-history')
@@ -661,6 +676,13 @@ const AUTO_YES = () => { new MutationObserver(() => { if (window.__noAutoYes) re
     await scanCode(pg, 'SUN', 99); await pg.keyboard.press('F2'); await pg.waitForTimeout(800); m = await msgs(pg); expect(m.join().includes('لا يوجد مخزون كافٍ'), 'stock msg ' + m.join())
     await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pm_draft')).forEach(k => localStorage.removeItem(k)))
     await go(pg, '/return-sales'); await soldPick(pg, 'PANADOL', 1); await pg.keyboard.press('F2'); await pg.waitForTimeout(800); m = await msgs(pg); expect(!(await lineNames(pg)).length, 'return not saved ' + m.join())
+  })
+  await step('Arabic', 'Change payment on Sales history, in Arabic', async () => {
+    await go(pg, '/sales'); await pg.locator('button.pay-change').first().click(); const sel = pg.locator('td.pay-edit select')
+    await sel.selectOption(await sel.inputValue() === 'card' ? 'credit' : 'card'); await pg.keyboard.press('F2'); await pg.waitForTimeout(900)
+    const m = await msgs(pg); expect(m.join().includes('تغيرت طريقة الدفع') && !/[a-z]{3,}/i.test(m.join()), m.join())
+    await pg.locator('tr.clickable').first().click(); await pg.waitForTimeout(300); await shot(pg, 'ar', 'sales-history-payment-changed')
+    expect(await pg.locator('text=تغيرت طريقة الدفع من').count(), 'no Arabic change record')
   })
   await step('Arabic', 'Switch back to English', async () => {
     await pg.click('.sidebar .lang-switch button:has-text("English")'); await pg.waitForTimeout(900); expect(await pg.evaluate(() => document.dir) === 'ltr', 'not ltr')
